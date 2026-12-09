@@ -592,6 +592,11 @@ function registerIpc(): void {
     const picked = await dialog.showOpenDialog(mainWindow, { title: 'ファイルを添付', defaultPath: app.getPath('home'), properties: ['openFile', 'multiSelections'] })
     return picked.canceled ? [] : readLocalFiles(picked.filePaths)
   })
+  ipcMain.handle('attachments:read', (event, id: unknown, attachment: unknown) => {
+    const chat = fromMainWindow(event)
+    if (typeof attachment !== 'string') throw new Error('添付ファイルの指定が不正です')
+    return chat.attachmentPreview(parseConversationId(id), attachment)
+  })
   ipcMain.handle('attachments:reveal', (event, id: unknown, attachment: unknown) => {
     const chat = fromMainWindow(event)
     if (typeof attachment !== 'string') throw new Error('添付ファイルの指定が不正です')

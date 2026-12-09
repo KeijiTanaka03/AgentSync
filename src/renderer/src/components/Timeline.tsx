@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { AgentId, AgentInfo, ApprovalDecision, ChatMessage, ConversationKind, QuestionAnswers } from '../../../shared/types'
+import type { AgentId, AgentInfo, ApprovalDecision, AttachmentMediaType, ChatMessage, ConversationKind, QuestionAnswers } from '../../../shared/types'
 import { ArrowDownIcon } from './icons'
 import { MessageItem } from './MessageItem'
 
@@ -25,9 +25,10 @@ interface TimelineProps {
   onApprove?(approvalId: string, decision: ApprovalDecision): void
   onAnswer?(approvalId: string, answers: QuestionAnswers | null): void
   onRevealAttachment?(id: string): Promise<void>
+  onReadAttachment?(id: string): Promise<{ bytes: Uint8Array; mediaType: AttachmentMediaType }>
 }
 
-export function Timeline({ messages, agents, kind = 'chat', onApprove, onAnswer, onRevealAttachment, followOwnMessages = true, initialScrollTop }: TimelineProps) {
+export function Timeline({ messages, agents, kind = 'chat', onApprove, onAnswer, onRevealAttachment, onReadAttachment, followOwnMessages = true, initialScrollTop }: TimelineProps) {
   const scroller = useRef<HTMLDivElement>(null)
   const stickToBottom = useRef(true)
   const initialized = useRef(false)
@@ -104,6 +105,7 @@ export function Timeline({ messages, agents, kind = 'chat', onApprove, onAnswer,
                 {...(onApprove ? { onApprove } : {})}
                 {...(onAnswer ? { onAnswer } : {})}
                 {...(onRevealAttachment ? { onRevealAttachment } : {})}
+                {...(onReadAttachment ? { onReadAttachment } : {})}
               />
             ))}
           </section>

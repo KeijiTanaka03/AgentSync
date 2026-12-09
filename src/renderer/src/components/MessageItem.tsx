@@ -1,8 +1,9 @@
-import { useState } from 'react'
-import { DISPLAY_NAMES, type AgentActivity, type ApprovalDecision, type ChatMessage, type QuestionAnswers, type Recipient } from '../../../shared/types'
+import { useCallback, useState } from 'react'
+import { DISPLAY_NAMES, type AgentActivity, type AttachmentMediaType, type FileAttachment, type ApprovalDecision, type ChatMessage, type QuestionAnswers, type Recipient } from '../../../shared/types'
 import { errorMessage } from '../errors'
 import { ActivityLine } from './Activity'
 import { AttachmentLabel } from './AttachmentLabel'
+import { AttachmentPreview } from './AttachmentPreview'
 import { Avatar } from './Avatar'
 import { CopyButton } from './CopyButton'
 import { MarkdownText } from './MarkdownText'
@@ -38,11 +39,18 @@ interface MessageItemProps {
   /** Answers a question card in this reply (null: skip). */
   onAnswer?(approvalId: string, answers: QuestionAnswers | null): void
   onRevealAttachment?(id: string): Promise<void>
+  onReadAttachment?(id: string): Promise<{ bytes: Uint8Array; mediaType: AttachmentMediaType }>
 }
 
-export function MessageItem({ message, activity, interrupt = false, onApprove, onAnswer, onRevealAttachment }: MessageItemProps) {
+export function MessageItem({ message, activity, interrupt = false, onApprove, onAnswer, onRevealAttachment, onReadAttachment }: MessageItemProps) {
   const time = formatTime(message.at)
   const [attachmentError, setAttachmentError] = useState<string | null>(null)
+  const [previewing, setPreviewing] = useState<FileAttachment | null>(null)
+  const reveal = (file: FileAttachment) => {
+    setAttachmentError(null)
+    void onRevealAttachment?.(file.id).catch((error: unknown) => setAttachmentError(errorMessage(error)))
+  }
+  const readPreview = useCallback(() => onReadAttachment!(previewing!.id), [onReadAttachment, previewing])
 
   // A notice from AgentSync, shown as a line across the timeline (「ここから対話モード」).
   if (message.from === 'system') {
@@ -74,11 +82,8 @@ export function MessageItem({ message, activity, interrupt = false, onApprove, o
                   key={file.id}
                   type="button"
                   className="attachment-chip"
-                  title={`${file.name} をファイル管理画面に表示`}
-                  onClick={() => {
-                    setAttachmentError(null)
-                    void onRevealAttachment?.(file.id).catch((error: unknown) => setAttachmentError(errorMessage(error)))
-                  }}
+                  title={file.mediaType && onReadAttachment ? `${file.name} を開く` : `${file.name} をファイル管理画面に表示`}
+                  onClick={() => (file.mediaType && onReadAttachment ? setPreviewing(file) : reveal(file))}
                 >
                   <AttachmentLabel {...file} />
                 </button>
@@ -86,6 +91,9 @@ export function MessageItem({ message, activity, interrupt = false, onApprove, o
             </div>
           )}
           {attachmentError && <p className="attachment-error error" role="alert">{attachmentError}</p>}
+          {previewing && onReadAttachment && (
+            <AttachmentPreview file={previewing} read={readPreview} onReveal={() => reveal(previewing)} onClose={() => setPreviewing(null)} />
+          )}
         </div>
         <span className="time">{time}</span>
       </div>

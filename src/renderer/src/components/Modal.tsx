@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { CrossIcon } from './icons'
 
 /** A panel over the app. Closes with Escape, the × button or a click outside it. */
-export function Modal({ title, onClose, children, actions }: { title: string; onClose(): void; children: ReactNode; actions?: ReactNode }) {
+export function Modal({ title, onClose, children, actions, wide = false }: { title: string; onClose(): void; children: ReactNode; actions?: ReactNode; wide?: boolean }) {
   const panel = useRef<HTMLDivElement>(null)
   const close = useRef(onClose)
   close.current = onClose
@@ -26,7 +26,7 @@ export function Modal({ title, onClose, children, actions }: { title: string; on
 
   return createPortal(
     <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <div ref={panel} className="modal" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
+      <div ref={panel} className={`modal${wide ? ' modal-wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
         <div className="modal-head">
           <h2>{title}</h2>
           {actions}

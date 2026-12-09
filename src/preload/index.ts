@@ -40,6 +40,7 @@ const api: AgentSyncApi = {
   send: (id: string, request: SendRequest, files) => ipcRenderer.invoke('chat:send', id, request, files) as Promise<void>,
   pasteFiles: () => ipcRenderer.invoke('attachments:paste'),
   pickFiles: () => ipcRenderer.invoke('attachments:pick'),
+  readAttachment: (id, attachment) => ipcRenderer.invoke('attachments:read', id, attachment),
   revealAttachment: (id, attachment) => ipcRenderer.invoke('attachments:reveal', id, attachment),
   stop: (id: string) => ipcRenderer.invoke('chat:stop', id) as Promise<void>,
   setDialogue: (id: string, on: boolean) => ipcRenderer.invoke('chat:dialogue', id, on) as Promise<void>,

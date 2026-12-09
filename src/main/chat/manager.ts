@@ -1,9 +1,12 @@
 import { randomBytes } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
   AGENT_IDS,
   DEFAULT_TITLE,
   type AgentChoices,
+  type AttachmentMediaType,
+  type FileAttachment,
   type AgentId,
   type ApprovalDecision,
   type QuestionAnswers,
@@ -229,11 +232,22 @@ export class ChatManager {
   }
 
   attachmentPath(id: string, attachmentId: string): string {
+    return this.attachment(id, attachmentId).filename
+  }
+
+  /** An image or PDF to show in the app: only kinds recognised from the bytes when the file was saved. */
+  async attachmentPreview(id: string, attachmentId: string): Promise<{ bytes: Uint8Array; mediaType: AttachmentMediaType }> {
+    const { file, filename } = this.attachment(id, attachmentId)
+    if (!file.mediaType) throw new Error('このファイルはアプリでは表示できません')
+    return { bytes: await readFile(filename), mediaType: file.mediaType }
+  }
+
+  private attachment(id: string, attachmentId: string): { file: FileAttachment; filename: string } {
     for (const message of this.snapshot(id).state.messages) {
       const file = message.attachments?.find((item) => item.id === attachmentId)
       if (!file) continue
       const filename = this.options.store.attachments.existingFile(id, file)
-      if (filename) return filename
+      if (filename) return { file, filename }
       break
     }
     throw new Error('添付ファイルが見つかりません')

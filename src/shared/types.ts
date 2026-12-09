@@ -348,6 +348,8 @@ export interface AgentSyncApi {
   pasteFiles(): Promise<AttachmentUpload[]>
   /** Opens the file dialog (at the home folder) and reads the chosen files. */
   pickFiles(): Promise<AttachmentUpload[]>
+  /** An image or PDF attachment's bytes, to show in the app. */
+  readAttachment(conversationId: string, id: string): Promise<{ bytes: Uint8Array; mediaType: AttachmentMediaType }>
   revealAttachment(conversationId: string, id: string): Promise<void>
   stop(conversationId: string): Promise<void>
   /** Turns dialogue mode on or off. */

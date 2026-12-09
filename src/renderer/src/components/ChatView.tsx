@@ -110,6 +110,7 @@ export function ChatView({ conversationId, recipient, onRecipient, active = true
         agents={state.agents}
         kind={state.kind}
         onRevealAttachment={(id) => window.agentsync.revealAttachment(conversationId, id)}
+        onReadAttachment={(id) => window.agentsync.readAttachment(conversationId, id)}
         onApprove={(approvalId, decision) => {
           void window.agentsync.approve(conversationId, approvalId, decision).catch((error: unknown) => console.error(errorMessage(error)))
         }}
