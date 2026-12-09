@@ -212,18 +212,13 @@ export function Composer({
   }
 
   /**
-   * ↑ first moves to the start of the draft; only at position zero does it recall history.
+   * ↑ moves the caret as usual; only at the very start of the text does it recall history.
    * ↓ on the last line recalls newer messages, then restores the saved draft.
    */
   const recall = (event: KeyboardEvent<HTMLTextAreaElement>): boolean => {
     const element = event.currentTarget
     if (element.selectionStart !== element.selectionEnd) return false
     const onLastLine = !text.slice(element.selectionEnd).includes('\n')
-    if (event.key === 'ArrowUp' && element.selectionStart > 0) {
-      element.setSelectionRange(0, 0)
-      element.scrollTop = 0
-      return true
-    }
     if (event.key === 'ArrowUp' && element.selectionStart === 0 && history.length > 0) {
       if (recalled === 0) return true
       const index = recalled === null ? history.length - 1 : Math.max(0, recalled - 1)
