@@ -27,6 +27,18 @@ export interface ClaudeModelInfo {
   supportedEffortLevels?: string[]
 }
 
+/** Prompt size Claude Code compacts around, as on a 200k-token model, unless the user chose their own. */
+export const AUTO_COMPACT_WINDOW = '200000'
+
+/**
+ * With a 1M-token model Claude Code only compacts near the end of the window, so every reply rereads
+ * hundreds of thousands of tokens. Settings files still win: the CLI applies their `env` over this one.
+ */
+export function withCompactWindow(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  if (env.CLAUDE_CODE_AUTO_COMPACT_WINDOW || env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE) return env
+  return { ...env, CLAUDE_CODE_AUTO_COMPACT_WINDOW: AUTO_COMPACT_WINDOW }
+}
+
 function isModelInfo(value: unknown): value is ClaudeModelInfo {
   return typeof value === 'object' && value !== null && typeof (value as { value?: unknown }).value === 'string'
 }
@@ -227,7 +239,7 @@ export class ClaudeAdapter implements AgentAdapter {
 
   private async start(binary: string, args: string[], key: string, request: AgentRunRequest): Promise<ClaudeSession | null> {
     const { sessionId, cwd } = request
-    const env = this.options.env()
+    const env = withCompactWindow(this.options.env())
     const history = sessionId ? await transcriptState(env, sessionId).catch(() => null) : null
     if (request.signal.aborted) return null
     if (sessionId && this.sessions.has(sessionId)) throw new Error('このClaude Codeセッションは実行中です')

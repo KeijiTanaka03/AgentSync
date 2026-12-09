@@ -2,7 +2,7 @@ import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { ClaudeAdapter, MCP_ASK_SETTINGS, describePermission, parseModelList, writesOutside } from '../src/main/agents/claude'
+import { ClaudeAdapter, MCP_ASK_SETTINGS, describePermission, parseModelList, withCompactWindow, writesOutside } from '../src/main/agents/claude'
 import { ClaudeStreamParser, describeClaudeTool, isReadOnlyTool } from '../src/main/agents/claudeStream'
 import type { AgentRunRequest, ApprovalRequest } from '../src/main/agents/types'
 import type { ToolLogEntry } from '../src/shared/types'
@@ -395,5 +395,13 @@ describe('Claude Code permissions on a read-only turn', () => {
       if (access !== 'chat') await expect(approveClaudeTool(request, 'Edit', { file_path: attached })).resolves.not.toBe(true)
     }
     expect(asked).toHaveLength(2)
+  })
+})
+
+describe('withCompactWindow', () => {
+  it('compacts around 200k tokens unless the user set a window', () => {
+    expect(withCompactWindow({ PATH: '/bin' })).toEqual({ PATH: '/bin', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000' })
+    expect(withCompactWindow({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: '500000' }).CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe('500000')
+    expect(withCompactWindow({ CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: '50' }).CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBeUndefined()
   })
 })
