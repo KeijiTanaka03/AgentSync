@@ -123,6 +123,7 @@ export function ChatView({ conversationId, recipient, onRecipient, active = true
         {state.review && <ReviewBar review={state.review} />}
         <Composer
           ref={composer}
+          draftKey={conversationId}
           to={recipient}
           setTo={onRecipient}
           busy={busy}

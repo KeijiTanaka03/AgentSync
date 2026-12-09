@@ -1,4 +1,4 @@
-import { useId, useImperativeHandle, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type Ref } from 'react'
+import { useEffect, useId, useImperativeHandle, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type Ref } from 'react'
 import { AGENT_IDS, DISPLAY_NAMES, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, isAgentId, otherAgent, type ApprovalMode, type AttachmentUpload, type Roles, type SendTarget } from '../../../shared/types'
 import { parseLeadingMention } from '../../../shared/validate'
 import { errorMessage } from '../errors'
@@ -13,12 +13,47 @@ const TARGETS: { id: SendTarget; label: string }[] = [
 
 const MAX_HEIGHT = 220
 
+// Unsent text is kept per conversation, so leaving a thread (or the app) does not lose it. Attached files are not
+// kept. Long drafts and old threads are dropped, so the storage stays small.
+const DRAFTS_KEY = 'agentsync.drafts'
+const MAX_DRAFT_LENGTH = 20_000
+const MAX_DRAFTS = 50
+
+function readDrafts(): Record<string, string> {
+  try {
+    const drafts: unknown = JSON.parse(localStorage.getItem(DRAFTS_KEY) ?? '{}')
+    return typeof drafts === 'object' && drafts !== null && !Array.isArray(drafts) ? (drafts as Record<string, string>) : {}
+  } catch {
+    return {}
+  }
+}
+
+function loadDraft(key: string | undefined): string {
+  const draft = key ? readDrafts()[key] : undefined
+  return typeof draft === 'string' ? draft : ''
+}
+
+function saveDraft(key: string, text: string): void {
+  const drafts = readDrafts()
+  delete drafts[key]
+  if (text.trim() && text.length <= MAX_DRAFT_LENGTH) drafts[key] = text
+  // Newest last: the oldest drafts go first.
+  const entries = Object.entries(drafts).slice(-MAX_DRAFTS)
+  try {
+    localStorage.setItem(DRAFTS_KEY, JSON.stringify(Object.fromEntries(entries)))
+  } catch {
+    // Storage full: the draft is simply not kept.
+  }
+}
+
 export interface ComposerHandle {
   addDroppedFiles(files: File[]): void
 }
 
 interface ComposerProps {
   ref?: Ref<ComposerHandle>
+  /** Where the unsent text is kept (the conversation). */
+  draftKey?: string
   to: SendTarget
   setTo(to: SendTarget): void
   busy: boolean
@@ -44,6 +79,7 @@ interface ComposerProps {
 
 export function Composer({
   ref,
+  draftKey,
   to,
   setTo,
   busy,
@@ -66,7 +102,7 @@ export function Composer({
   const [recalled, setRecalled] = useState<number | null>(null)
   const draft = useRef('')
   const [reviewMenu, setReviewMenu] = useState<{ x: number; y: number; trigger: HTMLElement } | null>(null)
-  const [text, setText] = useState('')
+  const [text, setText] = useState(() => loadDraft(draftKey))
   const box = useRef<HTMLTextAreaElement>(null)
   // Each attachment is a token in the text (「[Image #1]」, 「[File #1: a.pdf]」), as pasting into Claude Code or
   // Codex does; deleting the token from the text drops the file. Numbers keep two files of one name apart.
@@ -111,6 +147,27 @@ export function Composer({
 
   /** The files whose tokens are still in the text. */
   const attached = attachments.files.filter((entry) => text.includes(entry.token))
+
+  // A recalled earlier message is not a draft. The files are not kept, so neither are their tokens.
+  const unsaved = useRef<string | null>(null)
+  useEffect(() => {
+    if (!draftKey || recalled !== null) return
+    unsaved.current = attachments.files.reduce((value, entry) => value.split(entry.token).join(''), text)
+    const timer = setTimeout(() => {
+      if (unsaved.current !== null) saveDraft(draftKey, unsaved.current)
+      unsaved.current = null
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [draftKey, text, recalled, attachments.files])
+
+  useEffect(() => {
+    // A restored draft opens at its full height.
+    if (box.current?.value) requestAnimationFrame(resize)
+    // Leaving the thread right after typing still keeps the last keys.
+    return () => {
+      if (draftKey && unsaved.current !== null) saveDraft(draftKey, unsaved.current)
+    }
+  }, [draftKey])
 
   const pickFiles = () => {
     if (busyWithFiles.current) return
