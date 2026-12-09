@@ -170,7 +170,7 @@ export class Orchestrator {
     const initial = options.initial
     this.now = options.now ?? (() => new Date())
     this.title = initial?.title ?? DEFAULT_TITLE
-    this.approvalMode = initial?.approvalMode ?? 'ask'
+    this.approvalMode = initial?.approvalMode ?? 'auto'
     this.roles = initial?.roles ?? 'single'
     this.workspace = options.workdir
       ? {

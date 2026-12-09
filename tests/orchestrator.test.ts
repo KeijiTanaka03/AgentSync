@@ -465,9 +465,17 @@ describe('Orchestrator in a coding conversation', () => {
       emit: (envelope) => events.push(envelope),
       ...(gitBranch ? { gitBranch } : {}),
     })
+    // A new coding conversation starts in auto; most of these tests are about the approval cards.
+    orchestrator.setApprovalMode('ask')
+    events.length = 0
     const messages = () => orchestrator.snapshot().state.messages
     return { claude, gpt, events, orchestrator, messages }
   }
+
+  it('starts a new coding conversation in auto', () => {
+    const orchestrator = new Orchestrator({ adapters: { claude: new FakeAgent('claude'), gpt: new FakeAgent('gpt') }, cwd: '/tmp/c', workdir: '/work/app', emit: () => {} })
+    expect(orchestrator.content().approvalMode).toBe('auto')
+  })
 
   it('runs in the project folder; only the agent spoken to may change it, one at a time', async () => {
     const { claude, gpt, orchestrator } = coding()
