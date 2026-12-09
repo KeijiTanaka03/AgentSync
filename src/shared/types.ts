@@ -346,6 +346,8 @@ export interface AgentSyncApi {
   setModel(conversationId: string, agent: AgentId, model: string | null): Promise<void>
   send(conversationId: string, request: SendRequest, files?: AttachmentUpload[]): Promise<void>
   pasteFiles(): Promise<AttachmentUpload[]>
+  /** Opens the file dialog (at the home folder) and reads the chosen files. */
+  pickFiles(): Promise<AttachmentUpload[]>
   revealAttachment(conversationId: string, id: string): Promise<void>
   stop(conversationId: string): Promise<void>
   /** Turns dialogue mode on or off. */

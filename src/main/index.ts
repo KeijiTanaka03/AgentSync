@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { readClipboardFiles } from './clipboardFiles'
+import { readClipboardFiles, readLocalFiles } from './clipboardFiles'
 import { ReplyBadge } from './replyBadge'
 import type { AgentId, CliId, ConnectionList, MenuCommand, UsageReport } from '../shared/types'
 import {
@@ -274,6 +274,7 @@ async function chooseProjectFolder(window: BrowserWindow): Promise<string | null
   const picked = await dialog.showOpenDialog(window, {
     title: 'プロジェクトのフォルダを選ぶ',
     message: 'Claude と GPT が作業するフォルダを選んでください（git のリポジトリがおすすめです）',
+    defaultPath: app.getPath('home'),
     properties: ['openDirectory', 'createDirectory'],
   })
   const folder = picked.filePaths[0]
@@ -584,6 +585,12 @@ function registerIpc(): void {
     fromMainWindow(event)
     if (!mainWindow?.isFocused()) return []
     return readClipboardFiles()
+  })
+  ipcMain.handle('attachments:pick', async (event) => {
+    fromMainWindow(event)
+    if (!mainWindow) return []
+    const picked = await dialog.showOpenDialog(mainWindow, { title: 'ファイルを添付', defaultPath: app.getPath('home'), properties: ['openFile', 'multiSelections'] })
+    return picked.canceled ? [] : readLocalFiles(picked.filePaths)
   })
   ipcMain.handle('attachments:reveal', (event, id: unknown, attachment: unknown) => {
     const chat = fromMainWindow(event)

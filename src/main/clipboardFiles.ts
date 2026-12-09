@@ -40,7 +40,12 @@ export async function readClipboardFiles(): Promise<AttachmentUpload[]> {
       return [{ name: `貼り付けた画像.${format.split('/')[1]}`, bytes: new Uint8Array(await image.arrayBuffer()) }]
     }
   }
-  if (paths.size > MAX_ATTACHMENTS) throw new Error(`添付は1回に${MAX_ATTACHMENTS}件までです`)
+  return readLocalFiles([...paths])
+}
+
+/** Reads files the user picked or copied, within the attachment limits. */
+export async function readLocalFiles(paths: string[]): Promise<AttachmentUpload[]> {
+  if (paths.length > MAX_ATTACHMENTS) throw new Error(`添付は1回に${MAX_ATTACHMENTS}件までです`)
   let total = 0
   const files: AttachmentUpload[] = []
   for (const filename of paths) {

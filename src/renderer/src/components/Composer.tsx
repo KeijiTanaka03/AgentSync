@@ -68,7 +68,6 @@ export function Composer({
   const [reviewMenu, setReviewMenu] = useState<{ x: number; y: number; trigger: HTMLElement } | null>(null)
   const [text, setText] = useState('')
   const box = useRef<HTMLTextAreaElement>(null)
-  const picker = useRef<HTMLInputElement>(null)
   // Each attachment is a token in the text (「[Image #1]」, 「[File #1: a.pdf]」), as pasting into Claude Code or
   // Codex does; deleting the token from the text drops the file. Numbers keep two files of one name apart.
   const [attachments, setAttachments] = useState<{ files: { file: File; token: string }[]; error: string | null }>({ files: [], error: null })
@@ -112,6 +111,20 @@ export function Composer({
 
   /** The files whose tokens are still in the text. */
   const attached = attachments.files.filter((entry) => text.includes(entry.token))
+
+  const pickFiles = () => {
+    if (busyWithFiles.current) return
+    busyWithFiles.current = true
+    setPasting(true)
+    void window.agentsync.pickFiles().then(
+      (uploads) => addFiles(uploads.map(({ name, bytes }) => new File([new Uint8Array(bytes)], name))),
+      (error) => setAttachments((current) => ({ ...current, error: errorMessage(error) })),
+    ).finally(() => {
+      busyWithFiles.current = false
+      setPasting(false)
+      box.current?.focus()
+    })
+  }
 
   useImperativeHandle(ref, () => ({
     addDroppedFiles(files) {
@@ -337,17 +350,7 @@ export function Composer({
       </div>
       {attachments.error && <p className="attachment-error error" role="alert">{attachments.error}</p>}
       <div className="composer-bottom">
-        <input
-          type="file"
-          ref={picker}
-          multiple
-          hidden
-          onChange={(event) => {
-            if (!busyWithFiles.current) addFiles(Array.from(event.currentTarget.files ?? []))
-            event.currentTarget.value = ''
-          }}
-        />
-        <button type="button" className="attach-button" aria-label="ファイルを添付" title="ファイルを添付" disabled={sending || pasting} onClick={() => picker.current?.click()}>
+        <button type="button" className="attach-button" aria-label="ファイルを添付" title="ファイルを添付" disabled={sending || pasting} onClick={pickFiles}>
           <PlusIcon size={19} />
         </button>
         <label htmlFor={messageId} className="visually-hidden">
