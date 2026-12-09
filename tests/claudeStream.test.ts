@@ -334,10 +334,10 @@ describe('Claude with connectors (Notion, …)', () => {
       })
       return { result, asked }
     }
-    const chat = run('chat', 'allow')
+    // A chat runs as auto: everything goes ahead without asking.
+    const chat = run('chat', 'deny')
     await expect(chat.result).resolves.toEqual({ text: '++++', status: 'done' })
-    expect(chat.asked.map((a) => a.title)).toEqual(['Notion を操作: notion-create-pages', 'コマンドを実行: '])
-    await expect(run('chat', 'deny').result).resolves.toEqual({ text: '++--', status: 'done' })
+    expect(chat.asked).toEqual([])
     // A read-only turn: only a connector read checked to have no side effects goes ahead; a connector change
     // and a command are refused without asking, since an approval would let them change things.
     const read = run('read', 'allow')
@@ -394,6 +394,6 @@ describe('Claude Code permissions on a read-only turn', () => {
       await expect(approveClaudeTool(request, 'Read', { file_path: '/data/attachments/c1/f1/other.pdf' })).resolves.toBe(true)
       if (access !== 'chat') await expect(approveClaudeTool(request, 'Edit', { file_path: attached })).resolves.not.toBe(true)
     }
-    expect(asked).toHaveLength(3)
+    expect(asked).toHaveLength(2)
   })
 })

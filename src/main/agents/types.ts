@@ -2,12 +2,17 @@ import type { AgentActivity, AgentChoices, AgentId, AgentQuestion, ApprovalEntry
 
 /**
  * What an agent may do on this turn. In every case the CLI keeps its own abilities (web search, the
- * connectors set up in it such as Notion); reading goes ahead, changing anything waits for the user.
- * - `chat`: a conversation without a project, in an empty folder.
+ * connectors set up in it such as Notion).
+ * - `chat`: a conversation without a project, in an empty folder. Everything goes ahead, as in auto.
  * - `read`: read and search the project, change nothing.
  * - `write`: also edit files and run commands, with the user's approval unless `approval` is `auto`.
  */
 export type Access = 'chat' | 'read' | 'write'
+
+/** Whether everything the agent does on this turn goes ahead without asking the user. */
+export function approvesAll(access: Access, approval: ApprovalMode): boolean {
+  return access === 'chat' || (access === 'write' && approval === 'auto')
+}
 
 /** What an adapter asks the user to allow. */
 export type ApprovalRequest = Pick<ApprovalEntry, 'kind' | 'title' | 'detail'>

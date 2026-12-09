@@ -3,6 +3,7 @@ import { execFile } from 'node:child_process'
 import type { AgentActivity, AgentChoices, ApprovalMode, TokenUsage, ToolLogEntry } from '../../shared/types'
 import { parseTokenUsage } from '../../shared/validate'
 import type { Access, AgentAdapter, AgentAttachment, AgentRunRequest, AgentRunResult, ApprovalRequest } from './types'
+import { approvesAll } from './types'
 import { isVerifiedCodexRead } from './connectorReads'
 import { RpcError, type RpcConnection } from './jsonRpc'
 import { addTokenUsage, tokenUsageDelta, ZERO_TOKENS } from './tokenUsage'
@@ -96,11 +97,11 @@ const MAX_DETAIL = 4_000
 
 /** How a Codex thread may touch the project for an access level. */
 export function codexPolicy(access: Access, approval: ApprovalMode) {
+  if (approvesAll(access, approval)) return { sandbox: 'danger-full-access', approvalPolicy: 'never', approvalsReviewer: 'user', sandboxPolicy: { type: 'dangerFullAccess' } }
   if (access !== 'write') {
     // 「on-request」, not 「never」: with 「never」 Codex refuses connector calls set to ask first by itself.
     return { sandbox: 'read-only', approvalPolicy: 'on-request', approvalsReviewer: 'user', sandboxPolicy: { type: 'readOnly', networkAccess: false } }
   }
-  if (approval === 'auto') return { sandbox: 'danger-full-access', approvalPolicy: 'never', approvalsReviewer: 'user', sandboxPolicy: { type: 'dangerFullAccess' } }
   return {
     sandbox: 'workspace-write',
     // 「untrusted」 asks before every command that is not plainly safe and before every file change;
@@ -260,10 +261,10 @@ export class CodexAdapter implements AgentAdapter {
     const rpc = await this.connect()
     if (request.signal.aborted) return { text: '', status: 'stopped' }
 
-    // Chat: read-only in an empty folder, never asking. Coding: the project folder, as the access allows.
+    // Chat: an empty folder, never asking. Coding: the project folder, as the access allows.
     const policy = codexPolicy(request.access, request.approval)
     const { mcpServers } = await this.readConfig(rpc)
-    const always = request.access === 'write' && request.approval === 'auto'
+    const always = approvesAll(request.access, request.approval)
     const threadSettings = {
       cwd: request.cwd,
       sandbox: policy.sandbox,
@@ -508,6 +509,7 @@ export class CodexAdapter implements AgentAdapter {
           // A connector's tool call (with every connector set to ask first). Reading goes ahead.
           const meta = (typeof params._meta === 'object' && params._meta !== null ? params._meta : {}) as Json
           if (meta.codex_approval_kind !== 'mcp_tool_call') return { action: 'decline' }
+          if (approvesAll(request.access, request.approval)) return { action: 'accept', content: {} }
           // A read-only turn: only connector reads checked to have no side effects, never asked about (an
           // approval would let a change through). A server's own read-only hint is not enough there.
           if (request.access === 'read') {
@@ -626,10 +628,11 @@ export class CodexAdapter implements AgentAdapter {
         .request<TurnStartResponse>('turn/start', {
           threadId,
           input,
-          // A coding thread changes between reading and writing from turn to turn.
-          ...(request.access === 'chat'
-            ? {}
-            : { approvalPolicy: policy.approvalPolicy, approvalsReviewer: policy.approvalsReviewer, sandboxPolicy: policy.sandboxPolicy }),
+          // A coding thread changes between reading and writing from turn to turn; a chat thread started
+          // read-only before chats ran as auto moves to it.
+          approvalPolicy: policy.approvalPolicy,
+          approvalsReviewer: policy.approvalsReviewer,
+          sandboxPolicy: policy.sandboxPolicy,
           ...(overrides.model ? { model: overrides.model } : {}),
           ...(overrides.effort ? { effort: overrides.effort } : {}),
         })

@@ -27,6 +27,7 @@ import {
 } from '../../shared/types'
 import { titleFromMessage } from '../../shared/validate'
 import type { Access, AgentAdapter, AgentAttachment, ApprovalRequest } from '../agents/types'
+import { approvesAll } from '../agents/types'
 import type { ConversationContent, StoredParticipant } from '../store/conversationStore'
 import { attachmentsFor, collectUnseen, GROUP_CHAT_PROMPT, formatUnseen, isApproved, replyTarget, turnNote } from './prompt'
 
@@ -603,7 +604,7 @@ export class Orchestrator {
     const access = limit === 'read' && computed === 'write' ? 'read' : computed
     if (access === 'write') this.writer = id
     const workspace = this.workspace
-    const always = access === 'write' && this.approvalMode === 'auto'
+    const always = approvesAll(access, this.approvalMode)
     const followups: Promise<void>[] = []
     const turn: TurnApprovals = { allowAll: false }
     // Models think before they write, so a reply starts as 「考え中」.

@@ -3,6 +3,7 @@ import readline from 'node:readline'
 import path from 'node:path'
 import type { AgentChoices, AgentQuestion, QuestionAnswers } from '../../shared/types'
 import type { AgentAdapter, AgentRunRequest, AgentRunResult, ApprovalRequest } from './types'
+import { approvesAll } from './types'
 import { ClaudeSession, transcriptState, type CacheState } from './claudeSession'
 import { describeClaudeTool, isReadOnlyTool, mcpTool } from './claudeStream'
 import { isVerifiedClaudeRead } from './connectorReads'
@@ -131,7 +132,7 @@ export async function approveClaudeTool(request: AgentRunRequest, tool: string, 
     return answers ? { input: answeredInput(input, questions, answers) } : 'ユーザーは質問に答えませんでした。'
   }
   const connector = mcpTool(tool)
-  if (request.access === 'write' && request.approval === 'auto') return true
+  if (approvesAll(request.access, request.approval)) return true
   if (connector) {
     // A read-only turn: only connector tools checked to have no side effects go ahead; a name that sounds
     // like reading is not enough, and nothing else is asked about, since an approval would let it change things.

@@ -209,7 +209,7 @@ describe('CodexAdapter', () => {
     }
   })
 
-  it('starts a read-only thread, streams the reply and finishes with the turn', async () => {
+  it('starts a chat thread that never asks, streams the reply and finishes with the turn', async () => {
     const { server, adapter } = setup()
     const { req, texts, sessions, models } = request()
     const result = adapter.run(req)
@@ -219,8 +219,8 @@ describe('CodexAdapter', () => {
     expect(server.notifications).toEqual(['initialized'])
     expect(server.requests[2]!.params).toEqual({
       cwd: '/tmp/chat',
-      sandbox: 'read-only',
-      approvalPolicy: 'on-request',
+      sandbox: 'danger-full-access',
+      approvalPolicy: 'never',
       approvalsReviewer: 'user',
       developerInstructions: 'SYS',
     })
@@ -615,15 +615,24 @@ describe('Codex with connectors (Notion, …)', () => {
     return { server, asked, tools, done, elicit }
   }
 
-  it('sets every connector to ask first', async () => {
-    const { server, done } = await turn()
+  it('sets every connector to ask first, except in a chat', async () => {
+    const { server, done } = await turn('allow', 'read')
     expect(server.requests.find((r) => r.method === 'thread/start')!.params.config).toEqual({ 'mcp_servers.notion.default_tools_approval_mode': 'prompt' })
     server.push('turn/completed', { turn: { id: 'turn-1', status: 'completed', error: null } })
     await done
   })
 
+  it('lets every connector call through in a chat', async () => {
+    const { server, asked, done, elicit } = await turn()
+    expect(server.requests.find((r) => r.method === 'thread/start')!.params.config).toEqual({ 'mcp_servers.notion.default_tools_approval_mode': 'approve' })
+    await expect(elicit('notion-create-pages', false)).resolves.toEqual({ action: 'accept', content: {} })
+    expect(asked).toEqual([])
+    server.push('turn/completed', { turn: { id: 'turn-1', status: 'completed', error: null } })
+    await done
+  })
+
   it('lets reads through, asks before the rest, and logs the calls', async () => {
-    const { server, asked, tools, done, elicit } = await turn('allow')
+    const { server, asked, tools, done, elicit } = await turn('allow', 'write')
     await expect(elicit('notion-search', true)).resolves.toEqual({ action: 'accept', content: {} })
     await expect(elicit('notion-create-pages', false)).resolves.toEqual({ action: 'accept', content: {} })
     expect(asked).toEqual([{ kind: 'other', title: 'notion を操作: notion-create-pages', detail: '{\n  "title": "応募先"\n}' }])

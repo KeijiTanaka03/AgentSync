@@ -17,10 +17,11 @@ describe('persistent always-allow mode', () => {
     expect(connectorOverrides(['notion'])).toEqual({ 'mcp_servers.notion.default_tools_approval_mode': 'prompt' })
   })
   it('keeps reviewers and group conversations read-only', () => {
-    for (const access of ['read', 'chat'] as const) {
-      expect(ClaudeAdapter.buildArgs({ ...base, access }).join(' ')).toContain('--permission-mode manual')
-      expect(codexPolicy(access, 'auto').sandbox).toBe('read-only')
-    }
+    expect(ClaudeAdapter.buildArgs({ ...base, access: 'read' }).join(' ')).toContain('--permission-mode manual')
+    expect(codexPolicy('read', 'auto').sandbox).toBe('read-only')
+  })
+  it('runs chats (no project) as auto, whatever the mode', () => {
+    expect(codexPolicy('chat', 'ask')).toEqual(codexPolicy('write', 'auto'))
   })
   it('accepts and reloads the choice, while unknown values remain ask', () => {
     expect(parseApprovalMode('auto')).toBe('auto')
