@@ -35,17 +35,21 @@ export class FakeAgent implements AgentAdapter {
   /** Efforts per model, as this fake CLI accepts them (others: low / medium / high). */
   modelEfforts: Record<string, string[]> = { tiny: ['low'] }
 
+  /** What this fake CLI recommends; null when it does not say. */
+  recommendedModel: string | null = 'big'
+
   choices(model: string | null): Promise<AgentChoices> {
     this.choiceModels.push(model)
+    const efforts = (model && this.modelEfforts[model]) || ['low', 'medium', 'high']
     return Promise.resolve({
       models: [
         { value: 'big', label: 'Big', description: null },
         { value: 'tiny', label: 'Tiny', description: null },
       ],
-      defaultModel: 'Big',
+      recommendedModel: this.recommendedModel,
       customModel: false,
-      efforts: (model && this.modelEfforts[model]) || ['low', 'medium', 'high'],
-      defaultEffort: 'medium',
+      efforts,
+      recommendedEffort: efforts.includes('medium') ? 'medium' : (efforts[0] ?? null),
     })
   }
 

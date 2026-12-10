@@ -29,9 +29,9 @@ export interface AgentRunRequest {
   /** CLI session (Claude) or thread (Codex) to continue. Null starts a new one. */
   sessionId: string | null
   cwd: string
-  /** Null uses the CLI's default model. */
+  /** Null only when the recommended one could not be read: the CLI's recommended model if it can be named, else its own pick. */
   model: string | null
-  /** Reasoning effort (e.g. `low`). Null uses the CLI's own setting. */
+  /** Reasoning effort (e.g. `low`). Null likewise, or for a model with none to choose. */
   effort: string | null
   access: Access
   /** For `write` access. */
@@ -67,7 +67,7 @@ export interface AgentRunResult {
 export interface AgentAdapter {
   readonly id: AgentId
   run(request: AgentRunRequest): Promise<AgentRunResult>
-  /** What can be chosen for this agent with the given model (null: the CLI's default model). */
+  /** What can be chosen for this agent with the given model (null: the recommended model). */
   choices(model: string | null): Promise<AgentChoices>
   dispose(): void
 }

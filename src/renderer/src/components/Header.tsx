@@ -15,8 +15,8 @@ interface HeaderProps {
   workspace?: Workspace | null
   onRename(title: string): void
   loadChoices(agent: AgentId): Promise<AgentChoices>
-  onModel(agent: AgentId, model: string | null): void
-  onEffort(agent: AgentId, effort: string | null): void
+  onModel(agent: AgentId, model: string): void
+  onEffort(agent: AgentId, effort: string): void
 }
 
 /** A word on what each effort means, for the names the CLIs use today. */
@@ -95,7 +95,7 @@ export function Header({ title, agents, workspace = null, onRename, loadChoices,
               <Avatar agent={id} size="sm" />
               <span className="participant-name">{DISPLAY_NAMES[id]}</span>
               {model && <span className="participant-model">{model}</span>}
-              <span className="participant-effort">{agent.effort ?? '自動'}</span>
+              {agent.effort && <span className="participant-effort">{agent.effort}</span>}
               {agent.busy && <span className="participant-busy">{ACTIVITY_LABELS[agent.activity?.kind ?? 'thinking']}…</span>}
               <ChevronDownIcon size={14} className="participant-chevron" />
             </button>
@@ -134,14 +134,14 @@ interface AgentMenuProps {
   x: number
   y: number
   loadChoices(agent: AgentId): Promise<AgentChoices>
-  onModel(model: string | null): void
-  onEffort(effort: string | null): void
+  onModel(model: string): void
+  onEffort(effort: string): void
   onClose(restoreFocus: boolean): void
 }
 
 /**
- * The models the agent's CLI offers and the efforts its current model accepts, each with 「自動」 (the CLI's own
- * setting) first. Claude Code takes any model ID, so one can be typed in.
+ * The models the agent's CLI offers and the efforts its current model accepts, with the ones the CLI
+ * recommends marked. Claude Code takes any model ID, so one can be typed in.
  */
 function AgentMenu({ agent, x, y, loadChoices, onModel, onEffort, onClose }: AgentMenuProps) {
   const [choices, setChoices] = useState<AgentChoices | null>(null)
@@ -160,11 +160,12 @@ function AgentMenu({ agent, x, y, loadChoices, onModel, onEffort, onClose }: Age
     }
   }, [agent.id, loadChoices])
 
-  // `idHint`: the hint is a model ID, shown in the code font.
-  const radio = (key: string, checked: boolean, label: string, hint: string | null, onSelect: () => void, title?: string, idHint = false) => (
+  // `idHint`: the hint is a model ID, shown in the code font. `recommended`: what the CLI recommends.
+  const radio = (key: string, checked: boolean, label: string, hint: string | null, onSelect: () => void, title?: string, idHint = false, recommended = false) => (
     <button key={key} type="button" role="menuitemradio" aria-checked={checked} className="menu-item" title={title} onClick={onSelect}>
       <CheckIcon className="menu-check" />
       <span className="menu-label">{label}</span>
+      {recommended && <span className="menu-badge">推奨</span>}
       {hint && (
         <span className={idHint ? 'menu-hint menu-hint-id' : 'menu-hint'} title={hint}>
           {hint}
@@ -188,9 +189,8 @@ function AgentMenu({ agent, x, y, loadChoices, onModel, onEffort, onClose }: Age
         <>
           <div role="group" aria-label="モデル">
             <div className="menu-heading">{name} のモデル</div>
-            {radio('auto', agent.model === null, '自動', choices.defaultModel ? `CLI の設定（${choices.defaultModel}）` : 'CLI の設定のまま', () => onModel(null))}
             {listed.map((m) =>
-              radio(m.value, agent.model === m.value, m.label, m.label === m.value ? null : m.value, () => onModel(m.value), m.description ?? undefined, true),
+              radio(m.value, agent.model === m.value, m.label, m.label === m.value ? null : m.value, () => onModel(m.value), m.description ?? undefined, true, m.value === choices.recommendedModel),
             )}
             {unlisted && radio(unlisted, true, unlisted, '指定中', () => onModel(unlisted))}
             {choices.customModel &&
@@ -209,17 +209,14 @@ function AgentMenu({ agent, x, y, loadChoices, onModel, onEffort, onClose }: Age
             {choices.efforts.length === 0 ? (
               <div className="menu-status">このモデルでは選べません</div>
             ) : (
-              <>
-                {radio('auto', agent.effort === null, '自動', choices.defaultEffort ? `CLI の設定（${choices.defaultEffort}）` : 'CLI の設定のまま', () =>
-                  onEffort(null),
-                )}
-                {choices.efforts.map((effort) => radio(effort, agent.effort === effort, effort, EFFORT_HINTS[effort] ?? null, () => onEffort(effort)))}
-              </>
+              choices.efforts.map((effort) =>
+                radio(effort, agent.effort === effort, effort, EFFORT_HINTS[effort] ?? null, () => onEffort(effort), undefined, false, effort === choices.recommendedEffort),
+              )
             )}
           </div>
         </>
       )}
-      <p className="menu-note">次の返事から変わります。新しい会話にも引き継ぎます。</p>
+      <p className="menu-note">次の返事から変わります。新しい会話は推奨の設定で始まります。</p>
     </PopupMenu>
   )
 }

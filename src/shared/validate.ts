@@ -49,9 +49,8 @@ export function isEffort(value: unknown): value is string {
   return typeof value === 'string' && EFFORT.test(value)
 }
 
-/** Validates a reasoning effort that arrived over IPC. Null means 「the CLI's own setting」. */
-export function parseEffort(raw: unknown): string | null {
-  if (raw === null) return null
+/** Validates a reasoning effort that arrived over IPC. */
+export function parseEffort(raw: unknown): string {
   if (!isEffort(raw)) throw new Error('effort の指定が不正です')
   return raw
 }
@@ -66,9 +65,8 @@ export function isModel(value: unknown): value is string {
   return typeof value === 'string' && MODEL.test(value)
 }
 
-/** Validates a model that arrived over IPC. Null means 「the CLI's own setting」. */
-export function parseModel(raw: unknown): string | null {
-  if (raw === null) return null
+/** Validates a model that arrived over IPC. */
+export function parseModel(raw: unknown): string {
   if (!isModel(raw)) throw new Error('モデルの指定が不正です')
   return raw
 }

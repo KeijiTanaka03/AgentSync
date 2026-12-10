@@ -19,9 +19,9 @@ class FakeAppServer implements RpcConnection {
   readonly requests: { method: string; params: any }[] = []
   readonly notifications: string[] = []
   disposed = false
-  /** `model_reasoning_effort` and `model` in the user's Codex settings. */
+  /** `model_reasoning_effort` and `model` in the user's Codex settings, which AgentSync does not follow. */
   configuredEffort: string | null = 'xhigh'
-  configuredModel: string | null = null
+  configuredModel: string | null = 'gpt-6-luna'
   /** Connectors (MCP servers) set up in Codex. */
   mcpServers: Record<string, unknown> = {}
   private turnCount = 0
@@ -215,7 +215,7 @@ describe('CodexAdapter', () => {
     const result = adapter.run(req)
     await flush()
 
-    expect(server.requests.map((r) => r.method)).toEqual(['initialize', 'config/read', 'thread/start', 'turn/start'])
+    expect(server.requests.map((r) => r.method)).toEqual(['initialize', 'config/read', 'thread/start', 'model/list', 'turn/start'])
     expect(server.notifications).toEqual(['initialized'])
     expect(server.requests[2]!.params).toEqual({
       cwd: '/tmp/chat',
@@ -224,9 +224,10 @@ describe('CodexAdapter', () => {
       approvalsReviewer: 'user',
       developerInstructions: 'SYS',
     })
-    expect(server.requests[3]!.params.input).toEqual([{ type: 'text', text: '【ユーザー → あなた】\nこんにちは', text_elements: [] }])
+    expect(server.requests[4]!.params.input).toEqual([{ type: 'text', text: '【ユーザー → あなた】\nこんにちは', text_elements: [] }])
+    expect(server.requests[4]!.params).toMatchObject({ model: 'gpt-6.1-sol', effort: 'low' }) // Codex's recommendation, not the user's settings
     expect(sessions).toEqual(['thread-1'])
-    expect(models).toEqual(['gpt-6-sol'])
+    expect(models).toEqual(['gpt-6-sol', 'gpt-6.1-sol'])
 
     server.push('item/agentMessage/delta', { turnId: 'turn-1', itemId: 'item-1', delta: 'こん' })
     server.push('item/agentMessage/delta', { turnId: 'turn-1', itemId: 'item-1', delta: 'にちは' })
@@ -251,9 +252,10 @@ describe('CodexAdapter', () => {
     server.push('turn/completed', { turn: { id: 'turn-2', status: 'completed', error: null } })
     await done2
 
-    // A resumed thread may carry an effort from an earlier run, so the CLI's own setting is looked up once and named.
+    // A resumed thread may carry settings from an earlier run, so the recommended ones are looked up once and named.
     expect(server.requests.map((r) => r.method)).toEqual(['initialize', 'config/read', 'thread/resume', 'model/list', 'turn/start', 'turn/start'])
-    expect(server.requests[4]!.params).toMatchObject({ effort: 'medium' }) // gpt-6-luna has no xhigh: its own default
+    expect(server.requests[4]!.params).toMatchObject({ model: 'gpt-6-luna', effort: 'medium' }) // luna's own recommendation
+    expect(server.requests[5]!.params).toMatchObject({ model: 'gpt-6.1-sol', effort: 'low' })
     expect(server.requests[2]!.params).toMatchObject({ threadId: 'thread-1', model: 'gpt-6-luna', excludeTurns: true })
   })
 
@@ -285,59 +287,54 @@ describe('CodexAdapter', () => {
     ])
   })
 
-  it('sends a chosen effort with the turn, and names the CLI setting again when switching back', async () => {
+  it('sends a chosen effort with the turn, and only when it changes', async () => {
     const { server, adapter } = setup()
-    const turn = async (effort: string | null, sessionId: string | null) => {
-      const done = adapter.run(request({ effort, sessionId }).req)
+    const turn = async (effort: string, sessionId: string | null) => {
+      const done = adapter.run(request({ model: 'gpt-6.1-sol', effort, sessionId }).req)
       await flush()
       await flush()
       server.push('turn/completed', { turn: { id: `turn-${server.requests.filter((r) => r.method === 'turn/start').length}`, status: 'completed', error: null } })
       await done
       return server.requests.filter((r) => r.method === 'turn/start').at(-1)!.params
     }
-    expect(await turn(null, null)).not.toHaveProperty('effort') // a new thread is at the CLI's setting
-    expect(await turn('low', 'thread-1')).toMatchObject({ effort: 'low' })
-    expect(await turn(null, 'thread-1')).toMatchObject({ effort: 'xhigh' }) // back to the user's Codex setting
-    expect(await turn(null, 'thread-1')).not.toHaveProperty('effort')
+    expect(await turn('low', null)).toMatchObject({ model: 'gpt-6.1-sol', effort: 'low' })
+    expect(await turn('low', 'thread-1')).not.toHaveProperty('effort')
+    expect(await turn('high', 'thread-1')).toMatchObject({ effort: 'high' })
+    expect(server.requests.some((r) => r.method === 'model/list')).toBe(false) // nothing left to look up
   })
 
-  it('names the CLI setting for a thread resumed from an earlier run', async () => {
+  it('names the recommended settings for a thread resumed from an earlier run', async () => {
     const { server, adapter } = setup()
     const done = adapter.run(request({ sessionId: 'thread-9' }).req)
     await flush()
     await flush()
     server.onNotification('turn/completed', { threadId: 'thread-9', turn: { id: 'turn-1', status: 'completed', error: null } })
     await done
-    expect(server.requests.find((r) => r.method === 'turn/start')!.params).toMatchObject({ threadId: 'thread-9', effort: 'xhigh' })
+    expect(server.requests.find((r) => r.method === 'turn/start')!.params).toMatchObject({ threadId: 'thread-9', model: 'gpt-6.1-sol', effort: 'low' })
   })
 
-  it('lists the models and the efforts of the model in use, with the CLI settings as 「自動」', async () => {
+  it('lists the models with the recommended one, and the efforts of a model with its recommended effort', async () => {
     const { server, adapter } = setup()
     await expect(adapter.choices(null)).resolves.toEqual({
       models: [
         { value: 'gpt-6.1-sol', label: 'GPT-6.1 Sol', description: 'Frontier' },
         { value: 'gpt-6-luna', label: 'GPT-6 Luna', description: 'Fast' },
       ],
-      defaultModel: 'GPT-6.1 Sol',
+      recommendedModel: 'gpt-6.1-sol',
       customModel: false,
       efforts: ['low', 'medium', 'high', 'xhigh'],
-      defaultEffort: 'xhigh',
+      recommendedEffort: 'low',
     })
-    // The configured effort does not exist for this model: its own default is used.
-    await expect(adapter.choices('gpt-6-luna')).resolves.toMatchObject({ efforts: ['low', 'medium'], defaultEffort: 'medium' })
+    await expect(adapter.choices('gpt-6-luna')).resolves.toMatchObject({ recommendedModel: 'gpt-6.1-sol', efforts: ['low', 'medium'], recommendedEffort: 'medium' })
+    // A model Codex no longer lists is taken like the recommended one.
+    await expect(adapter.choices('gpt-5-old')).resolves.toMatchObject({ efforts: ['low', 'medium', 'high', 'xhigh'], recommendedEffort: 'low' })
     expect(server.requests.filter((r) => r.method === 'model/list')).toHaveLength(1) // read once
   })
 
-  it('takes the configured model as 「自動」', async () => {
+  it('switches the model of a thread with the turn', async () => {
     const { server, adapter } = setup()
-    server.configuredModel = 'gpt-6-luna'
-    await expect(adapter.choices(null)).resolves.toMatchObject({ defaultModel: 'GPT-6 Luna', efforts: ['low', 'medium'] })
-  })
-
-  it('switches the model of a thread with the turn, and names the CLI model again for 「自動」', async () => {
-    const { server, adapter } = setup()
-    const turn = async (model: string | null, sessionId: string | null) => {
-      const { req, models } = request({ model, sessionId })
+    const turn = async (model: string, sessionId: string | null) => {
+      const { req, models } = request({ model, effort: 'low', sessionId })
       const done = adapter.run(req)
       await flush()
       await flush()
@@ -345,18 +342,12 @@ describe('CodexAdapter', () => {
       await done
       return { params: server.requests.filter((r) => r.method === 'turn/start').at(-1)!.params, models }
     }
-    expect((await turn(null, null)).params).not.toHaveProperty('model')
+    await turn('gpt-6.1-sol', null)
     const luna = await turn('gpt-6-luna', 'thread-1')
-    expect(luna.params).toMatchObject({ model: 'gpt-6-luna', effort: 'medium' }) // xhigh is not offered by luna
+    expect(luna.params).toMatchObject({ model: 'gpt-6-luna', effort: 'low' })
     expect(luna.models).toEqual(['gpt-6-luna'])
     expect((await turn('gpt-6-luna', 'thread-1')).params).not.toHaveProperty('model') // already set
-    expect((await turn(null, 'thread-1')).params).toMatchObject({ model: 'gpt-6.1-sol', effort: 'xhigh' })
-  })
-
-  it('falls back to the model default when nothing is configured', async () => {
-    const { server, adapter } = setup()
-    server.configuredEffort = null
-    await expect(adapter.choices('gpt-6.1-sol')).resolves.toMatchObject({ defaultEffort: 'low' })
+    expect((await turn('gpt-6.1-sol', 'thread-1')).params).toMatchObject({ model: 'gpt-6.1-sol' })
   })
 
   it('separates several agent messages in one turn with a blank line', async () => {

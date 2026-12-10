@@ -1,7 +1,5 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { AGENT_IDS, type AgentId } from '../../shared/types'
-import { isEffort, isModel } from '../../shared/validate'
 
 /** The CLIs AgentSync runs. */
 export type CliName = 'claude' | 'codex'
@@ -9,21 +7,14 @@ export type CliName = 'claude' | 'codex'
 /** App-wide choices. */
 export interface Settings {
   window?: { x: number; y: number; width: number; height: number; maximized: boolean }
-  /** The last model chosen for each agent; new conversations start with it (null: the CLI's own setting). */
-  models: Record<AgentId, string | null>
-  /** The last reasoning effort chosen for each agent, likewise. */
-  efforts: Record<AgentId, string | null>
   /** Executables chosen with 「CLI の場所…」 (null: look on PATH). */
   cliPaths: Record<CliName, string | null>
 }
 
 const FORMAT_VERSION = 1
 
-const perAgent = (): Record<AgentId, string | null> =>
-  Object.fromEntries(AGENT_IDS.map((id) => [id, null])) as Record<AgentId, string | null>
-
 export function defaultSettings(): Settings {
-  return { models: perAgent(), efforts: perAgent(), cliPaths: { claude: null, codex: null } }
+  return { cliPaths: { claude: null, codex: null } }
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
@@ -32,11 +23,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 export function parseSettings(raw: unknown): Settings {
   const settings = defaultSettings()
   if (!isRecord(raw) || raw.version !== FORMAT_VERSION) return settings
-  const { models, efforts, cliPaths } = raw
-  for (const id of AGENT_IDS) {
-    if (isRecord(models) && isModel(models[id])) settings.models[id] = models[id]
-    if (isRecord(efforts) && isEffort(efforts[id])) settings.efforts[id] = efforts[id]
-  }
+  // Files from earlier versions also kept the last model and effort chosen; they are no longer used.
+  const { cliPaths } = raw
   for (const name of ['claude', 'codex'] as const) {
     const value = isRecord(cliPaths) ? cliPaths[name] : null
     if (typeof value === 'string' && path.isAbsolute(value)) settings.cliPaths[name] = value

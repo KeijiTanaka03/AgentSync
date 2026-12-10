@@ -25,6 +25,8 @@ export interface ClaudeModelInfo {
   description?: string
   supportsEffort?: boolean
   supportedEffortLevels?: string[]
+  /** Not from the list: the effort Claude Code starts this model at with no settings of the user's. */
+  recommendedEffort?: string | null
 }
 
 /** Prompt size Claude Code compacts around, as on a 200k-token model, unless the user chose their own. */
@@ -43,11 +45,8 @@ function isModelInfo(value: unknown): value is ClaudeModelInfo {
   return typeof value === 'object' && value !== null && typeof (value as { value?: unknown }).value === 'string'
 }
 
-/**
- * Reads the models from the answer to an `initialize` control request (stream-json input).
- * Returns null for any other line. Only `models` is kept from the answer (it also describes the account).
- */
-export function parseModelList(line: string): ClaudeModelInfo[] | null {
+/** A control response from Claude Code (stream-json output): its request ID, and its payload when it succeeded. */
+export function parseControlResponse(line: string): { requestId: string; response: Json | null } | null {
   let data: unknown
   try {
     data = JSON.parse(line)
@@ -55,11 +54,32 @@ export function parseModelList(line: string): ClaudeModelInfo[] | null {
     return null
   }
   if (typeof data !== 'object' || data === null || (data as { type?: unknown }).type !== 'control_response') return null
-  const response = (data as { response?: { response?: { models?: unknown } } }).response?.response
-  return Array.isArray(response?.models) ? response.models.filter(isModelInfo) : []
+  const body = (data as { response?: unknown }).response
+  if (typeof body !== 'object' || body === null) return null
+  const { request_id: requestId, subtype, response } = body as Json
+  if (typeof requestId !== 'string') return null
+  return { requestId, response: subtype === 'success' && typeof response === 'object' && response !== null ? (response as Json) : null }
 }
 
-/** The levels `claude --effort` accepts (Claude Code 2.1). Claude Code does not report which one it uses by default. */
+/**
+ * Reads the models from the answer to an `initialize` control request (stream-json input).
+ * Returns null for any other line. Only `models` is kept from the answer (it also describes the account).
+ */
+export function parseModelList(line: string): ClaudeModelInfo[] | null {
+  const parsed = parseControlResponse(line)
+  if (!parsed) return null
+  const models = parsed.response?.models
+  return Array.isArray(models) ? models.filter(isModelInfo) : []
+}
+
+/** The effort in a `get_settings` answer: what Claude Code would run its current model at. */
+function appliedEffort(response: Json | null): string | null {
+  const applied = response?.applied
+  const effort = typeof applied === 'object' && applied !== null ? (applied as Json).effort : null
+  return typeof effort === 'string' ? effort : null
+}
+
+/** The levels `claude --effort` accepts (Claude Code 2.1), for a model Claude Code does not list. */
 export const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
 
 /** Built-in tools that only read the web; they go ahead without asking. */
@@ -293,20 +313,21 @@ export class ClaudeAdapter implements AgentAdapter {
     } catch {
       // An older Claude Code may not answer; a model ID can still be typed in.
     }
-    // 「default」 is what Claude Code picks by itself, which is 「自動」 here.
-    const current =
-      model === null
-        ? models.find((m) => m.value === 'default')
-        : (models.find((m) => m.value === model) ?? models.find((m) => m.resolvedModel === model))
+    // 「default」 is the model Claude Code recommends; it is offered under its own name (such as 「opus」).
+    const fallback = models.find((m) => m.value === 'default')
+    const listed = models.filter((m) => m !== fallback)
+    const recommended = fallback?.resolvedModel
+      ? (listed.find((m) => m.resolvedModel === fallback.resolvedModel)?.value ?? fallback.resolvedModel)
+      : null
+    const current = model === null ? fallback : (listed.find((m) => m.value === model) ?? listed.find((m) => m.resolvedModel === model))
     const efforts = current ? (current.supportsEffort ? (current.supportedEffortLevels ?? []) : []) : [...CLAUDE_EFFORTS]
+    const effort = current?.recommendedEffort ?? null
     return {
-      models: models
-        .filter((m) => m.value !== 'default')
-        .map((m) => ({ value: m.value, label: m.displayName || m.value, description: m.description || null })),
-      defaultModel: null,
+      models: listed.map((m) => ({ value: m.value, label: m.displayName || m.value, description: m.description || null })),
+      recommendedModel: recommended,
       customModel: true,
       efforts,
-      defaultEffort: null,
+      recommendedEffort: effort !== null && efforts.includes(effort) ? effort : null,
     }
   }
 
@@ -318,45 +339,65 @@ export class ClaudeAdapter implements AgentAdapter {
     return this.models
   }
 
-  /** Starts Claude Code just to ask for its model list; no prompt is sent, so no usage is spent. */
+  /**
+   * Starts Claude Code just to ask for its model list and the effort it starts each model at; no prompt is
+   * sent, so no usage is spent. The user's settings files are left out, so these are Claude Code's own picks.
+   */
   private async readModels(): Promise<ClaudeModelInfo[]> {
     const binary = await this.options.resolveBinary()
     return new Promise<ClaudeModelInfo[]>((resolve, reject) => {
-      const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--tools', '', '--strict-mcp-config']
+      const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--tools', '', '--strict-mcp-config', '--setting-sources', '']
       const child = spawn(binary, args, {
         ...(this.options.listCwd ? { cwd: this.options.listCwd } : {}),
         env: this.options.env(),
         stdio: ['pipe', 'pipe', 'ignore'],
       })
       this.children.add(child)
-      const finish = () => {
+      let models: ClaudeModelInfo[] | null = null
+      const pending = new Map<string, (response: Json | null) => void>()
+      let count = 0
+      const request = (body: Json) =>
+        new Promise<Json | null>((answer) => {
+          const id = `agentsync-${count++}`
+          pending.set(id, answer)
+          child.stdin.write(`${JSON.stringify({ type: 'control_request', request_id: id, request: body })}\n`)
+        })
+      // Without the efforts (an older Claude Code, or one that stops answering) the list is still used.
+      const finish = (error?: Error) => {
         clearTimeout(timer)
         this.children.delete(child)
         child.stdin.end()
         child.kill('SIGTERM')
+        if (models) resolve(models)
+        else reject(error ?? new Error('Claude Code が終了しました'))
       }
-      const timer = setTimeout(() => {
-        finish()
-        reject(new Error('Claude Code からモデルの一覧を受け取れませんでした'))
-      }, 20_000)
+      const timer = setTimeout(() => finish(new Error('Claude Code からモデルの一覧を受け取れませんでした')), 20_000)
       readline.createInterface({ input: child.stdout }).on('line', (line) => {
-        const models = parseModelList(line)
-        if (models === null) return
-        finish()
-        resolve(models)
+        const parsed = parseControlResponse(line)
+        if (!parsed) return
+        const answer = pending.get(parsed.requestId)
+        pending.delete(parsed.requestId)
+        answer?.(parsed.response)
       })
-      child.on('error', (error) => {
-        finish()
-        reject(error)
-      })
-      child.on('close', () => {
-        finish()
-        reject(new Error('Claude Code が終了しました'))
-      })
+      child.on('error', (error) => finish(error))
+      child.on('close', () => finish())
       child.stdin.on('error', () => {
         // Reported through close.
       })
-      child.stdin.write(`${JSON.stringify({ type: 'control_request', request_id: 'agentsync-models', request: { subtype: 'initialize' } })}\n`)
+      void (async () => {
+        const initialize = await request({ subtype: 'initialize' })
+        const list = Array.isArray(initialize?.models) ? initialize.models.filter(isModelInfo) : []
+        models = list
+        // The effort each model starts at: switch to it (only in this process; nothing is sent) and ask.
+        const fallback = list.find((m) => m.value === 'default')
+        if (fallback) fallback.recommendedEffort = appliedEffort(await request({ subtype: 'get_settings' }))
+        for (const entry of list) {
+          if (entry === fallback || !entry.supportsEffort) continue
+          await request({ subtype: 'apply_flag_settings', settings: { model: entry.value } })
+          entry.recommendedEffort = appliedEffort(await request({ subtype: 'get_settings' }))
+        }
+        finish()
+      })()
     })
   }
 

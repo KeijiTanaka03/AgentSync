@@ -302,18 +302,9 @@ function createManager(): ChatManager {
   mkdirSync(chatDirectory, { recursive: true })
   chatFolder = chatDirectory
 
-  // Models, efforts and CLI locations chosen in the app. The last model and effort chosen for each AI
-  // carry over to new conversations.
+  // CLI locations chosen in the app. New conversations start with the model and effort each CLI recommends.
   const store = new SettingsStore(path.join(dataDirectory, 'settings.json'))
   settings = store
-  const saved = store.load()
-  const remember = (change: Parameters<SettingsStore['update']>[0]) => {
-    try {
-      store.update(change)
-    } catch (error) {
-      console.error('[settings] could not save:', error)
-    }
-  }
 
   const claude = new ClaudeAdapter({
     resolveBinary: () => requireExecutable('claude'),
@@ -342,12 +333,9 @@ function createManager(): ChatManager {
     },
     adapters: { claude, gpt },
     cwd: chatDirectory,
-    models: { claude: modelFromEnv('claude') ?? saved.models.claude, gpt: modelFromEnv('gpt') ?? saved.models.gpt },
-    efforts: saved.efforts,
-    onModelsChange: (models) => remember((next) => void (next.models = models)),
+    models: { claude: modelFromEnv('claude'), gpt: modelFromEnv('gpt') },
     gitBranch,
     gitDiff,
-    onEffortsChange: (efforts) => remember((next) => void (next.efforts = efforts)),
     emitEvent: (envelope) => {
       broadcast('chat:event', envelope)
       const completed = replyBadge.receive(envelope, mainWindow?.isFocused() === true)

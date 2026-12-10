@@ -2,7 +2,6 @@ import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
-  AGENT_IDS,
   DEFAULT_TITLE,
   type AgentChoices,
   type AttachmentMediaType,
@@ -30,14 +29,8 @@ export interface ChatManagerOptions {
   cwd: string
   emitEvent(envelope: ConversationEventEnvelope): void
   emitConversations(conversations: ConversationSummary[]): void
-  /** Models for new conversations. */
+  /** Models for new conversations instead of the recommended ones (for development). */
   models?: Partial<Record<AgentId, string | null>>
-  /** Reasoning efforts for new conversations (the last ones chosen). */
-  efforts?: Partial<Record<AgentId, string | null>>
-  /** Called when a different effort is chosen, so it can be kept for new conversations. */
-  onEffortsChange?(efforts: Record<AgentId, string | null>): void
-  /** Likewise for models. */
-  onModelsChange?(models: Record<AgentId, string | null>): void
   attachmentThumbnail?(bytes: Buffer): string | undefined
   /** The checked-out git branch of a project folder (null when it is not a repository). */
   gitBranch?(dir: string): Promise<string | null>
@@ -73,14 +66,10 @@ export class ChatManager {
   private readonly entries = new Map<string, Entry>()
   private readonly now: () => Date
   private readonly newId: () => string
-  private readonly efforts: Record<AgentId, string | null>
-  private readonly models: Record<AgentId, string | null>
 
   constructor(private readonly options: ChatManagerOptions) {
     this.now = options.now ?? (() => new Date())
     this.newId = options.newId ?? defaultId
-    this.efforts = Object.fromEntries(AGENT_IDS.map((id) => [id, options.efforts?.[id] ?? null])) as Record<AgentId, string | null>
-    this.models = Object.fromEntries(AGENT_IDS.map((id) => [id, options.models?.[id] ?? null])) as Record<AgentId, string | null>
     for (const data of options.store.list()) {
       this.entries.set(data.id, {
         id: data.id,
@@ -116,11 +105,6 @@ export class ChatManager {
   create(): string {
     for (const entry of this.entries.values()) {
       if (entry.kind === 'chat' && entry.orchestrator?.isEmpty && entry.title === DEFAULT_TITLE) {
-        // It may have been opened before another model or effort was chosen elsewhere.
-        for (const agent of AGENT_IDS) {
-          entry.orchestrator.setModel(agent, this.models[agent])
-          entry.orchestrator.setEffort(agent, this.efforts[agent])
-        }
         entry.updatedAt = this.now().toISOString()
         this.publishList()
         return entry.id
@@ -170,35 +154,14 @@ export class ChatManager {
     this.publishList()
   }
 
-  /** Chooses an agent's effort in one conversation; new conversations start with it too. */
-  setEffort(id: string, agent: AgentId, effort: string | null): void {
+  /** Chooses an agent's effort in one conversation. New conversations start with the recommended one. */
+  setEffort(id: string, agent: AgentId, effort: string): void {
     this.orchestrator(id).setEffort(agent, effort)
-    if (this.efforts[agent] === effort) return
-    this.efforts[agent] = effort
-    this.options.onEffortsChange?.({ ...this.efforts })
   }
 
-  /**
-   * Chooses an agent's model in one conversation; new conversations start with it too. An effort the
-   * new model does not accept goes back to the CLI's own setting.
-   */
-  setModel(id: string, agent: AgentId, model: string | null): void {
-    const orchestrator = this.orchestrator(id)
-    orchestrator.setModel(agent, model)
-    if (this.models[agent] !== model) {
-      this.models[agent] = model
-      this.options.onModelsChange?.({ ...this.models })
-    }
-    void orchestrator.choices(agent).then(
-      (choices) => {
-        const { effort } = orchestrator.info(agent)
-        if (!this.entries.has(id) || effort === null || choices.efforts.length === 0) return
-        if (!choices.efforts.includes(effort)) this.setEffort(id, agent, null)
-      },
-      () => {
-        // The CLI could not say; the effort stays as it is.
-      },
-    )
+  /** Chooses an agent's model in one conversation. An effort it does not accept becomes the one recommended for it. */
+  setModel(id: string, agent: AgentId, model: string): void {
+    this.orchestrator(id).setModel(agent, model)
   }
 
   agentChoices(id: string, agent: AgentId): Promise<AgentChoices> {
@@ -328,8 +291,7 @@ export class ChatManager {
     return new Orchestrator({
       adapters: this.options.adapters,
       cwd: this.options.cwd,
-      models: { ...this.models },
-      efforts: { ...this.efforts },
+      ...(this.options.models ? { models: this.options.models } : {}),
       workdir: entry.workdir,
       attachmentPath: (file) => this.options.store.attachments.existingFile(entry.id, file),
       ...(this.options.gitBranch ? { gitBranch: this.options.gitBranch } : {}),

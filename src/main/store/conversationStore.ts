@@ -21,9 +21,9 @@ import { AttachmentStore, parseFileAttachment } from './attachmentStore'
 
 /** What the app remembers about one agent in one conversation. */
 export interface StoredParticipant {
-  /** Model to use (null: the CLI's default). */
+  /** Model to use (null: the recommended one, filled in when the conversation is opened). */
   model: string | null
-  /** Reasoning effort to use (null: the CLI's own setting). */
+  /** Reasoning effort to use (null likewise, or none for the model). */
   effort: string | null
   /** CLI session (Claude) or thread (Codex). */
   sessionId: string | null

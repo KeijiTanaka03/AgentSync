@@ -18,7 +18,7 @@ const ITEMS = '[role="menuitem"], [role="menuitemradio"]'
 
 /**
  * A small pop-up menu drawn above everything else. It stays inside the window, closes on a click
- * elsewhere, Escape, scrolling or the window losing focus, and can be used with the arrow keys.
+ * elsewhere, Escape, scrolling elsewhere or the window losing focus, and can be used with the arrow keys.
  */
 export function PopupMenu({ x, y, align = 'start', label, className, onClose, children }: PopupMenuProps) {
   const ref = useRef<HTMLDivElement>(null)
@@ -50,17 +50,22 @@ export function PopupMenu({ x, y, align = 'start', label, className, onClose, ch
   })
 
   useEffect(() => {
+    const outside = (event: Event) => !ref.current?.contains(event.target as Node)
     const onPointerDown = (event: MouseEvent) => {
-      if (!ref.current?.contains(event.target as Node)) close.current(false)
+      if (outside(event)) close.current(false)
+    }
+    // Scrolling the menu itself (a tall one scrolls) keeps it open.
+    const onScroll = (event: Event) => {
+      if (outside(event)) close.current(false)
     }
     const dismiss = () => close.current(false)
     document.addEventListener('mousedown', onPointerDown)
-    document.addEventListener('scroll', dismiss, true)
+    document.addEventListener('scroll', onScroll, true)
     window.addEventListener('blur', dismiss)
     window.addEventListener('resize', dismiss)
     return () => {
       document.removeEventListener('mousedown', onPointerDown)
-      document.removeEventListener('scroll', dismiss, true)
+      document.removeEventListener('scroll', onScroll, true)
       window.removeEventListener('blur', dismiss)
       window.removeEventListener('resize', dismiss)
     }

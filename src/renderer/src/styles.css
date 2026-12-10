@@ -366,6 +366,8 @@ button {
   min-width: 176px;
   max-height: calc(100vh - 16px);
   overflow-y: auto;
+  /* Scrolling past either end does not scroll what is behind the menu (which would close it). */
+  overscroll-behavior: contain;
   padding: 5px;
   border: 1px solid var(--line-strong);
   border-radius: 12px;
@@ -469,6 +471,17 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 「推奨」: what the CLI recommends. */
+.menu-badge {
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid var(--claude-line);
+  border-radius: 999px;
+  color: var(--claude-ink);
+  font-size: 11px;
+  font-weight: 500;
 }
 
 .menu-hint-id {

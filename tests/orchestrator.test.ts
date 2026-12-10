@@ -117,13 +117,15 @@ describe('Orchestrator', () => {
 
   it('numbers events so the renderer can merge them with a snapshot', async () => {
     const { claude, events, orchestrator } = setup()
+    await flush() // the recommended model and effort are filled in
+    events.length = 0
     orchestrator.send({ text: 'hi', to: 'claude' })
     await flush()
     claude.reply('hello')
     await flush()
 
-    expect(events.map((e) => e.seq)).toEqual(events.map((_, i) => i + 1))
-    expect(orchestrator.snapshot().seq).toBe(events.length)
+    expect(events.map((e) => e.seq)).toEqual(events.map((_, i) => i + 3))
+    expect(orchestrator.snapshot().seq).toBe(events.length + 2)
     expect(events.map((e) => e.event.type)).toEqual([
       'message:add', // user
       'title:update', // named after the first message
@@ -188,7 +190,7 @@ describe('Orchestrator', () => {
     await flush()
     const saved = first.orchestrator.content()
     // Claude's first reply was still streaming when GPT started, so GPT has not had it yet.
-    expect(saved.participants.gpt).toEqual({ model: null, effort: null, sessionId: 'gpt-session', delivered: [1] })
+    expect(saved.participants.gpt).toEqual({ model: 'big', effort: 'medium', sessionId: 'gpt-session', delivered: [1] })
 
     // As if the app had been restarted.
     const second = setup(saved)
@@ -217,11 +219,8 @@ describe('Orchestrator', () => {
     orchestrator.send({ text: '急ぎで', to: 'all' })
     await flush()
     expect(gpt.calls[0]!.effort).toBe('low')
-    expect(claude.calls[0]!.effort).toBeNull()
-    expect(orchestrator.content().participants.gpt.effort).toBe('low')
-
-    orchestrator.setEffort('gpt', null)
-    expect(orchestrator.snapshot().state.agents.gpt.effort).toBeNull()
+    expect(claude.calls[0]!.effort).toBe('medium') // recommended
+    expect(orchestrator.content().participants.gpt).toMatchObject({ model: 'big', effort: 'low' })
   })
 
   it('uses a chosen model from the next reply on, and shows the model the CLI reports', async () => {
@@ -234,9 +233,6 @@ describe('Orchestrator', () => {
     claude.calls[0]!.onModel('tiny-2026')
     expect(orchestrator.info('claude')).toMatchObject({ model: 'tiny', activeModel: 'tiny-2026' })
     expect(orchestrator.content().participants.claude.model).toBe('tiny') // the choice is kept, not what was reported
-
-    orchestrator.setModel('claude', null)
-    expect(orchestrator.info('claude')).toMatchObject({ model: null, activeModel: null })
   })
 
   it('asks the agent what can be chosen for its current model', async () => {
@@ -245,15 +241,18 @@ describe('Orchestrator', () => {
     await flush()
     gpt.reply('hello')
     await flush()
-    await expect(orchestrator.choices('gpt')).resolves.toMatchObject({ efforts: ['low', 'medium', 'high'], defaultEffort: 'medium' })
-    expect(gpt.choiceModels).toEqual([null])
+    await expect(orchestrator.choices('gpt')).resolves.toMatchObject({ efforts: ['low', 'medium', 'high'], recommendedModel: 'big', recommendedEffort: 'medium' })
+    expect(gpt.choiceModels.at(-1)).toBe('big')
   })
 
-  it('starts a new conversation with the given efforts, but a saved one keeps its own', () => {
+  it('starts a new conversation with the recommended model and effort, and fills in only what a saved one lacks', async () => {
     const claude = new FakeAgent('claude')
     const gpt = new FakeAgent('gpt')
-    const options = { adapters: { claude, gpt }, cwd: '/tmp/agentsync-test', emit: () => {}, efforts: { gpt: 'low' } }
-    expect(new Orchestrator(options).snapshot().state.agents.gpt.effort).toBe('low')
+    const options = { adapters: { claude, gpt }, cwd: '/tmp/agentsync-test', emit: () => {} }
+    const fresh = new Orchestrator(options)
+    expect(fresh.snapshot().state.agents.gpt).toMatchObject({ model: null, effort: null })
+    await flush()
+    expect(fresh.snapshot().state.agents.gpt).toMatchObject({ model: 'big', effort: 'medium' })
     const saved = new Orchestrator({
       ...options,
       initial: {
@@ -262,13 +261,14 @@ describe('Orchestrator', () => {
         roles: 'single',
         messages: [],
         participants: {
-          claude: { model: null, effort: 'max', sessionId: null, delivered: [] },
-          gpt: { model: null, effort: null, sessionId: null, delivered: [] },
+          claude: { model: 'tiny', effort: 'low', sessionId: null, delivered: [] },
+          gpt: { model: null, effort: null, sessionId: null, delivered: [] }, // saved when 「自動」 was still offered
         },
       },
     })
-    expect(saved.snapshot().state.agents.claude.effort).toBe('max')
-    expect(saved.snapshot().state.agents.gpt.effort).toBeNull()
+    await flush()
+    expect(saved.snapshot().state.agents.claude).toMatchObject({ model: 'tiny', effort: 'low' })
+    expect(saved.snapshot().state.agents.gpt).toMatchObject({ model: 'big', effort: 'medium' })
   })
 
   it('treats a reply that was streaming when the app closed as stopped', () => {

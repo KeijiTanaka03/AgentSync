@@ -72,19 +72,17 @@ describe('applyEvent', () => {
 })
 
 describe('parseEffort / parseAgentId', () => {
-  it('accepts plain effort names and null', () => {
+  it('accepts plain effort names', () => {
     expect(parseEffort('xhigh')).toBe('xhigh')
-    expect(parseEffort(null)).toBeNull()
   })
 
-  it.each(['', 'High', '--model', 'low; rm', 'x'.repeat(25), 3, undefined])('rejects the effort %j', (raw) => {
+  it.each(['', 'High', '--model', 'low; rm', 'x'.repeat(25), 3, undefined, null])('rejects the effort %j', (raw) => {
     expect(() => parseEffort(raw)).toThrow()
   })
 
   it('accepts model aliases and IDs, but nothing that could be read as an option', () => {
     for (const model of ['sonnet', 'opus[1m]', 'claude-haiku-4-5-20251001', 'gpt-6.1-sol']) expect(parseModel(model)).toBe(model)
-    expect(parseModel(null)).toBeNull()
-    for (const raw of ['', '--model', '-x', 'a b', 'a;b', 'x'.repeat(101), 1]) expect(() => parseModel(raw)).toThrow()
+    for (const raw of ['', '--model', '-x', 'a b', 'a;b', 'x'.repeat(101), 1, null]) expect(() => parseModel(raw)).toThrow()
   })
 
   it('accepts only known agents', () => {

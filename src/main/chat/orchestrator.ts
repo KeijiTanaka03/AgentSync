@@ -95,10 +95,8 @@ export interface OrchestratorOptions {
   emit(envelope: ChatEventEnvelope): void
   /** A saved conversation to continue. */
   initial?: ConversationContent
-  /** Models for a new conversation (a saved one keeps its own). */
+  /** Models for a new conversation instead of the recommended ones (for development). */
   models?: Partial<Record<AgentId, string | null>>
-  /** Reasoning efforts for a new conversation (a saved one keeps its own). */
-  efforts?: Partial<Record<AgentId, string | null>>
   /** The project folder of a coding conversation; absent for a chat. */
   workdir?: string | null
   /** The checked-out git branch of a folder (null when it is not a repository). */
@@ -192,7 +190,7 @@ export class Orchestrator {
             id,
             model: saved ? saved.model : (options.models?.[id] ?? null),
             activeModel: null,
-            effort: saved ? saved.effort : (options.efforts?.[id] ?? null),
+            effort: saved ? saved.effort : null,
             busy: false,
             activity: null,
           },
@@ -211,6 +209,11 @@ export class Orchestrator {
     if (lastDialogue?.notice === 'dialogue-start') this.messages.push(this.stopNotice('restart'))
     const lastReview = this.messages.findLast((m) => m.notice === 'review-start' || m.notice === 'review-stop')
     if (lastReview?.notice === 'review-start') this.messages.push(this.reviewStopNotice('restart'))
+    // A new conversation (or one saved with the CLI's own settings) gets the recommended ones.
+    for (const id of AGENT_IDS) {
+      const { model, effort } = this.agents[id].info
+      if (model === null || effort === null) void this.settle(id)
+    }
     void this.refreshBranch()
   }
 
@@ -343,17 +346,44 @@ export class Orchestrator {
     this.emit({ type: 'title:update', title })
   }
 
-  /** Chooses how hard an agent thinks; applies from its next reply. Null leaves it to the CLI. */
-  setEffort(id: AgentId, effort: string | null): void {
+  /** Chooses how hard an agent thinks; applies from its next reply. */
+  setEffort(id: AgentId, effort: string): void {
     if (this.agents[id].info.effort === effort) return
     this.updateAgent(id, { effort })
   }
 
-  /** Chooses an agent's model; applies from its next reply. Null leaves it to the CLI. */
-  setModel(id: AgentId, model: string | null): void {
+  /**
+   * Chooses an agent's model; applies from its next reply. An effort the model does not accept becomes the
+   * one recommended for it.
+   */
+  setModel(id: AgentId, model: string): void {
     if (this.agents[id].info.model === model) return
     // The CLI says which model it uses once the next reply starts.
     this.updateAgent(id, { model, activeModel: null })
+    void this.settle(id)
+  }
+
+  /**
+   * Fills in the model the CLI recommends where none is chosen, and an effort that fits the model: the one
+   * chosen if the model accepts it, otherwise the one recommended for the model.
+   */
+  private async settle(id: AgentId): Promise<void> {
+    const agent = this.agents[id]
+    const { model } = agent.info
+    let choices: AgentChoices
+    try {
+      choices = await agent.adapter.choices(model)
+    } catch {
+      return // The CLI could not say; it picks for itself.
+    }
+    // Another model was chosen meanwhile; that choice settles itself.
+    if (agent.info.model !== model) return
+    const { effort } = agent.info
+    const next = {
+      model: model ?? choices.recommendedModel,
+      effort: effort !== null && choices.efforts.includes(effort) ? effort : choices.recommendedEffort,
+    }
+    if (next.model !== model || next.effort !== effort) this.updateAgent(id, next)
   }
 
   info(id: AgentId): AgentInfo {
@@ -627,6 +657,11 @@ export class Orchestrator {
       { once: true },
     )
     try {
+      // Before the recommended model and effort are known (just after starting), wait for them.
+      if (agent.info.model === null || agent.info.effort === null) {
+        await this.settle(id)
+        controller.signal.throwIfAborted()
+      }
       const text = formatUnseen(unseen, id, this.options.attachmentPath)
       const prompt = workspace && access !== 'chat' ? `${turnNote(access, this.approvalMode)}\n\n${text}` : text
       const attachments: AgentAttachment[] = []

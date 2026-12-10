@@ -36,13 +36,11 @@ interface ModelListResponse {
 }
 
 interface ConfigReadResponse {
-  config: { model?: string | null; model_reasoning_effort?: string | null; mcp_servers?: Record<string, unknown> | null }
+  config: { mcp_servers?: Record<string, unknown> | null }
 }
 
-/** What the user's Codex configuration sets, if anything. */
+/** What AgentSync reads from the user's Codex configuration. */
 interface CodexConfig {
-  model: string | null
-  effort: string | null
   /** Names of the connectors (MCP servers) set up in Codex. */
   mcpServers: string[]
 }
@@ -52,7 +50,7 @@ export function connectorOverrides(servers: readonly string[], always = false): 
   return Object.fromEntries(servers.filter((name) => /^[\w-]+$/.test(name)).map((name) => [`mcp_servers.${name}.default_tools_approval_mode`, always ? 'approve' : 'prompt']))
 }
 
-/** The model and effort a thread runs at. Null: the CLI's own setting. */
+/** The model and effort a thread runs at (null: Codex's recommended one). */
 interface ThreadSettings {
   model: string | null
   effort: string | null
@@ -62,7 +60,7 @@ interface ThreadSettings {
 interface TurnOverrides {
   model?: string
   effort?: string
-  /** False when the CLI's own setting could not be named; the thread's settings are then still unknown. */
+  /** False when the recommended one could not be named; the thread's settings are then still unknown. */
   complete: boolean
 }
 
@@ -218,20 +216,16 @@ function itemActivity(item: Json): AgentActivity | null {
 }
 
 /**
- * What 「自動」 means for a model: the configured or default model, and the effort the configuration sets
- * if that model accepts it (otherwise the model's own default).
+ * The model Codex recommends (its default), and for a model (the recommended one for null) the efforts it
+ * accepts and the one recommended for it. A model Codex no longer lists is taken like the recommended one.
+ * The user's Codex configuration is not consulted.
  */
-function resolveDefaults(
-  models: CodexModel[],
-  config: CodexConfig,
-  model: string | null,
-): { model: string | null; effort: string | null; efforts: string[] } {
-  const defaultModel = config.model ?? models.find((m) => m.isDefault)?.model ?? null
-  const entry = models.find((m) => m.model === (model ?? defaultModel)) ?? models.find((m) => m.isDefault) ?? models[0]
+function recommendation(models: CodexModel[], model: string | null): { model: string | null; effort: string | null; efforts: string[] } {
+  const recommended = models.find((m) => m.isDefault)
+  const entry = (model === null ? undefined : models.find((m) => m.model === model)) ?? recommended ?? models[0]
   const efforts = entry ? entry.supportedReasoningEfforts.map((e) => e.reasoningEffort) : []
-  const effort =
-    config.effort && (efforts.length === 0 || efforts.includes(config.effort)) ? config.effort : (entry?.defaultReasoningEffort ?? null)
-  return { model: defaultModel, effort, efforts }
+  const effort = entry && efforts.includes(entry.defaultReasoningEffort) ? entry.defaultReasoningEffort : null
+  return { model: recommended?.model ?? null, effort, efforts }
 }
 
 /**
@@ -281,7 +275,6 @@ export class CodexAdapter implements AgentAdapter {
       threadId = started.thread.id
       this.loadedThreads.add(threadId)
       this.threadTokenTotals.set(threadId, ZERO_TOKENS)
-      this.threadSettings.set(threadId, { model: request.model, effort: null })
       request.onSession(threadId)
       request.onModel(started.model)
     } else if (!this.loadedThreads.has(threadId) || this.threadAlways.get(threadId) !== always) {
@@ -299,17 +292,16 @@ export class CodexAdapter implements AgentAdapter {
 
   async choices(model: string | null): Promise<AgentChoices> {
     const rpc = await this.connect()
-    const [models, config] = await Promise.all([this.listModels(rpc), this.readConfig(rpc)])
-    const defaults = resolveDefaults(models, config, model)
-    const defaultEntry = models.find((m) => m.model === defaults.model)
+    const models = await this.listModels(rpc)
+    const recommended = recommendation(models, model)
     return {
       models: models
         .filter((m) => !m.hidden)
         .map((m) => ({ value: m.model, label: m.displayName || m.model, description: m.description || null })),
-      defaultModel: defaultEntry ? defaultEntry.displayName || defaultEntry.model : defaults.model,
+      recommendedModel: recommended.model,
       customModel: false,
-      efforts: defaults.efforts,
-      defaultEffort: defaults.effort,
+      efforts: recommended.efforts,
+      recommendedEffort: recommended.effort,
     }
   }
 
@@ -412,38 +404,33 @@ export class CodexAdapter implements AgentAdapter {
     return this.models
   }
 
-  /** `model` and `model_reasoning_effort` from the user's Codex configuration, if set. */
+  /** The connectors set up in the user's Codex configuration. */
   private readConfig(rpc: RpcConnection): Promise<CodexConfig> {
     this.config ??= rpc
       .request<ConfigReadResponse>('config/read', {})
-      .then((response) => ({
-        model: response.config.model ?? null,
-        effort: response.config.model_reasoning_effort ?? null,
-        mcpServers: Object.keys(response.config.mcp_servers ?? {}),
-      }))
-      .catch(() => ({ model: null, effort: null, mcpServers: [] }))
+      .then((response) => ({ mcpServers: Object.keys(response.config.mcp_servers ?? {}) }))
+      .catch(() => ({ mcpServers: [] }))
     return this.config
   }
 
   /**
    * What to send with this turn. Nothing when the thread already runs at the chosen settings. Otherwise
-   * both are named, including the CLI's own setting for 「自動」, since Codex would keep an earlier choice.
+   * both are named, the recommended one where none is chosen, since Codex would keep an earlier choice.
    */
   private async turnOverrides(threadId: string, request: AgentRunRequest): Promise<TurnOverrides> {
     const current = this.threadSettings.get(threadId)
     if (current && current.model === request.model && current.effort === request.effort) return { complete: true }
-    let defaults: { model: string | null; effort: string | null } = { model: null, effort: null }
+    let recommended: { model: string | null; effort: string | null } = { model: null, effort: null }
     if (!request.model || !request.effort) {
       try {
         const rpc = await this.connect()
-        const [models, config] = await Promise.all([this.listModels(rpc), this.readConfig(rpc)])
-        defaults = resolveDefaults(models, config, request.model)
+        recommended = recommendation(await this.listModels(rpc), request.model)
       } catch {
         // Send what is known; the thread's settings stay unknown and are named again next time.
       }
     }
-    const model = request.model ?? defaults.model
-    const effort = request.effort ?? defaults.effort
+    const model = request.model ?? recommended.model
+    const effort = request.effort ?? recommended.effort
     return { ...(model ? { model } : {}), ...(effort ? { effort } : {}), complete: model !== null && effort !== null }
   }
 
@@ -649,7 +636,7 @@ export class CodexAdapter implements AgentAdapter {
             steerQueue = next.catch(() => false)
             return next
           })
-          // The thread now runs at the chosen settings (null: the CLI's own ones).
+          // The thread now runs at the chosen settings (null: the recommended ones).
           if (overrides.complete) this.threadSettings.set(threadId, { model: request.model, effort: request.effort })
           if (overrides.model) request.onModel(overrides.model)
           if (request.signal.aborted) interrupt()

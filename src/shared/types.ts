@@ -147,11 +147,17 @@ export interface AgentActivity {
 
 export interface AgentInfo {
   id: AgentId
-  /** Model chosen in AgentSync (an alias such as `sonnet`, or an ID). Null leaves it to the CLI's own setting. */
+  /**
+   * Model chosen in AgentSync (an alias such as `sonnet`, or an ID). A new conversation starts with the one the
+   * CLI recommends; null until that is known.
+   */
   model: string | null
   /** The model the CLI says it is using, once a reply has started. */
   activeModel: string | null
-  /** Reasoning effort chosen in AgentSync (e.g. `low`). Null leaves it to the CLI's own setting. */
+  /**
+   * Reasoning effort chosen in AgentSync (e.g. `low`). It starts as the one the CLI recommends for the model;
+   * null until that is known, or when the model has none to choose.
+   */
   effort: string | null
   busy: boolean
   /** What the agent is doing right now; null when it is not replying. */
@@ -281,14 +287,14 @@ export interface ModelChoice {
 export interface AgentChoices {
   /** The models the CLI offers, as it lists them. */
   models: ModelChoice[]
-  /** The model used when none is chosen (a label), when the CLI says. */
-  defaultModel: string | null
+  /** The model the CLI recommends (a `value`, usually one of `models`); null when it does not say. */
+  recommendedModel: string | null
   /** Whether another model ID can be typed in (Claude Code accepts any). */
   customModel: boolean
-  /** Reasoning efforts for the conversation's current model, from lightest to deepest. */
+  /** Reasoning efforts for the model asked about (the recommended one for null), from lightest to deepest. */
   efforts: string[]
-  /** The effort used when none is chosen, when the CLI says (Codex does; Claude Code does not). */
-  defaultEffort: string | null
+  /** The effort the CLI recommends for that model; null when it does not say or the model has none. */
+  recommendedEffort: string | null
 }
 
 /** One usage limit of a plan (e.g. the 5-hour window). */
@@ -340,10 +346,10 @@ export interface AgentSyncApi {
   deleteConversation(id: string): Promise<boolean>
   snapshot(conversationId: string): Promise<ChatSnapshot>
   agentChoices(conversationId: string, agent: AgentId): Promise<AgentChoices>
-  /** Applies from the agent's next reply, and becomes the default for new conversations. */
-  setEffort(conversationId: string, agent: AgentId, effort: string | null): Promise<void>
-  /** Like `setEffort`. An effort the new model does not accept goes back to the CLI's own setting. */
-  setModel(conversationId: string, agent: AgentId, model: string | null): Promise<void>
+  /** Applies from the agent's next reply in this conversation (new ones start with the recommended effort). */
+  setEffort(conversationId: string, agent: AgentId, effort: string): Promise<void>
+  /** Like `setEffort`. An effort the new model does not accept becomes the one recommended for it. */
+  setModel(conversationId: string, agent: AgentId, model: string): Promise<void>
   send(conversationId: string, request: SendRequest, files?: AttachmentUpload[]): Promise<void>
   pasteFiles(): Promise<AttachmentUpload[]>
   /** Opens the file dialog (at the home folder) and reads the chosen files. */

@@ -13,13 +13,11 @@ async function settle(): Promise<void> {
   await flush()
 }
 
-function setup(directory = mkdtempSync(path.join(tmpdir(), 'agentsync-manager-')), efforts: Partial<Record<'claude' | 'gpt', string | null>> = {}) {
+function setup(directory = mkdtempSync(path.join(tmpdir(), 'agentsync-manager-'))) {
   const claude = new FakeAgent('claude')
   const gpt = new FakeAgent('gpt')
   const events: ConversationEventEnvelope[] = []
   const lists: ConversationSummary[][] = []
-  const savedEfforts: Record<string, string | null>[] = []
-  const savedModels: Record<string, string | null>[] = []
   let clock = Date.parse('2026-11-16T05:00:00.000Z')
   let nextId = 1
   const store = new ConversationStore(path.join(directory, 'conversations'))
@@ -32,13 +30,10 @@ function setup(directory = mkdtempSync(path.join(tmpdir(), 'agentsync-manager-')
     saveDelayMs: 0,
     now: () => new Date((clock += 1000)),
     newId: () => `c${nextId++}`,
-    efforts,
-    onEffortsChange: (next) => savedEfforts.push(next),
-    onModelsChange: (next) => savedModels.push(next),
   })
   const file = (id: string) => path.join(directory, 'conversations', `${id}.json`)
   const read = (id: string) => JSON.parse(readFileSync(file(id), 'utf8'))
-  return { directory, claude, gpt, events, lists, manager, file, read, savedEfforts, savedModels }
+  return { directory, claude, gpt, events, lists, manager, file, read }
 }
 
 describe('ChatManager', () => {
@@ -48,6 +43,7 @@ describe('ChatManager', () => {
     const name = '依頼書.txt'
     const bytes = Buffer.from('添付の本文')
     first.manager.send(id, { text: '', to: 'claude' }, [{ name, bytes }])
+    await flush()
     const sent = first.claude.calls[0]!
     expect(sent.prompt).toContain(name)
     expect(sent.attachments).toHaveLength(1)
@@ -62,6 +58,7 @@ describe('ChatManager', () => {
     expect(reopened.manager.snapshot(id).state.messages[0]).toMatchObject({ text: '', attachments: [{ id: file.id, name }] })
     expect(reopened.manager.attachmentPath(id, file.id)).toBe(storedPath)
     reopened.manager.send(id, { text: 'hello', to: 'gpt' })
+    await flush()
     expect(reopened.gpt.calls[0]!.attachments).toBeUndefined()
     expect(reopened.gpt.calls[0]!.prompt).not.toContain(name)
     reopened.manager.delete(id)
@@ -69,12 +66,13 @@ describe('ChatManager', () => {
     reopened.manager.dispose()
   })
 
-  it('passes a shared file to both agents and rejects malformed uploads before starting a reply', () => {
+  it('passes a shared file to both agents and rejects malformed uploads before starting a reply', async () => {
     const { manager, claude, gpt } = setup()
     const id = manager.create()
     expect(() => manager.send(id, { text: '', to: 'all' }, [{ name: 'a.txt', bytes: 'not bytes' }])).toThrow('添付ファイルの指定')
     expect(manager.snapshot(id).state.messages).toEqual([])
     manager.send(id, { text: '読んで', to: 'all' }, [{ name: 'a.txt', bytes: new Uint8Array([1]) }])
+    await flush()
     expect(gpt.calls[0]?.attachments).toEqual(claude.calls[0]?.attachments)
     expect(gpt.calls[0]?.attachments).toHaveLength(1)
     manager.dispose()
@@ -88,6 +86,7 @@ describe('ChatManager', () => {
     expect(existsSync(file(id))).toBe(false)
 
     manager.send(id, { text: 'DB は何がいい？', to: 'claude' })
+    await flush()
     expect(manager.list()[0]).toMatchObject({ title: 'DB は何がいい？', busy: true })
     claude.reply('SQLite で十分です')
     await settle()
@@ -95,7 +94,7 @@ describe('ChatManager', () => {
     const saved = read(id)
     expect(saved).toMatchObject({ version: 1, id, kind: 'chat', workdir: null, title: 'DB は何がいい？' })
     expect(saved.messages.map((m: { text: string }) => m.text)).toEqual(['DB は何がいい？', 'SQLite で十分です'])
-    expect(saved.participants.claude).toEqual({ model: null, effort: null, sessionId: 'claude-session', delivered: [1] })
+    expect(saved.participants.claude).toEqual({ model: 'big', effort: 'medium', sessionId: 'claude-session', delivered: [1] })
     expect(lists.at(-1)![0]!.busy).toBe(false)
   })
 
@@ -103,6 +102,7 @@ describe('ChatManager', () => {
     const first = setup()
     const id = first.manager.create()
     first.manager.send(id, { text: '続けて', to: 'claude' })
+    await flush()
     const request = first.claude.calls[0]!
     const replyUsage = { inputTokens: 9000, cachedInputTokens: 8000, cacheWriteInputTokens: 960, outputTokens: 100 }
     const compactUsage = { inputTokens: 9900, cachedInputTokens: 8900, cacheWriteInputTokens: 980, outputTokens: 200 }
@@ -132,6 +132,7 @@ describe('ChatManager', () => {
     const { manager, events } = setup()
     const id = manager.create()
     manager.send(id, { text: 'hi', to: 'gpt' })
+    await flush()
     expect(events.length).toBeGreaterThan(0)
     expect(events.every((e) => e.conversationId === id)).toBe(true)
   })
@@ -140,12 +141,15 @@ describe('ChatManager', () => {
     const { manager, claude } = setup()
     const a = manager.create()
     manager.send(a, { text: '一つ目', to: 'claude' })
+    await flush()
     claude.reply('はい')
     const b = manager.create()
     manager.send(b, { text: '二つ目', to: 'claude' })
+    await flush()
     claude.reply('はい')
     expect(manager.list().map((c) => c.id)).toEqual([b, a])
     manager.send(a, { text: '戻ってきました', to: 'claude' })
+    await flush()
     expect(manager.list().map((c) => c.id)).toEqual([a, b])
   })
 
@@ -153,6 +157,7 @@ describe('ChatManager', () => {
     const { manager, claude, read } = setup()
     const id = manager.create()
     manager.send(id, { text: 'DB は？', to: 'claude' })
+    await flush()
     claude.reply('SQLite')
     manager.rename(id, '設計相談')
     await settle()
@@ -164,6 +169,7 @@ describe('ChatManager', () => {
     const first = setup()
     const id = first.manager.create()
     first.manager.send(id, { text: 'DB は？', to: 'claude' })
+    await flush()
     first.claude.reply('SQLite')
     await settle()
     first.manager.pin(id, true)
@@ -181,7 +187,7 @@ describe('ChatManager', () => {
     const { manager, claude, file, events } = setup()
     const id = manager.create()
     manager.send(id, { text: '長い話をして', to: 'claude' })
-    await flush()
+    await settle()
     expect(existsSync(file(id))).toBe(true)
 
     const eventCount = events.length
@@ -198,6 +204,7 @@ describe('ChatManager', () => {
     const first = setup()
     const id = first.manager.create()
     first.manager.send(id, { text: 'DB は？', to: 'all' })
+    await flush()
     first.claude.reply('SQLite')
     first.gpt.reply('Postgres')
     await flush()
@@ -208,6 +215,7 @@ describe('ChatManager', () => {
     expect(second.manager.list()).toMatchObject([{ id, title: 'DB は？', busy: false }])
     expect(second.manager.snapshot(id).state.messages.map((m) => m.text)).toEqual(['DB は？', 'SQLite', 'Postgres'])
     second.manager.send(id, { text: 'GPT はどう？', to: 'claude' })
+    await flush()
     expect(second.claude.calls[0]!.sessionId).toBe('claude-session')
     expect(second.claude.calls[0]!.prompt).toBe('【GPT → ユーザー】\nPostgres\n\n【ユーザー → あなた】\nGPT はどう？')
   })
@@ -228,38 +236,30 @@ describe('ChatManager', () => {
     const { manager } = setup()
     expect(() => manager.snapshot('nope')).toThrow('会話が見つかりません')
   })
-  it('keeps a chosen effort for the conversation and for new ones', async () => {
-    const { manager, gpt, read, savedEfforts } = setup()
+  it('starts every new conversation with the recommended settings, whatever was chosen before', async () => {
+    const { manager, gpt, read } = setup()
     const first = manager.create()
+    await flush()
+    expect(manager.snapshot(first).state.agents.gpt).toMatchObject({ model: 'big', effort: 'medium' })
     manager.setEffort(first, 'gpt', 'low')
-    expect(savedEfforts).toEqual([{ claude: null, gpt: 'low' }])
     expect(manager.snapshot(first).state.agents.gpt.effort).toBe('low')
 
-    // The empty conversation is reused, and a new one starts with the same choice.
-    expect(manager.create()).toBe(first)
+    expect(manager.create()).toBe(first) // the empty conversation is reused
     manager.send(first, { text: '急ぎ', to: 'gpt' })
+    await flush()
     gpt.reply('はい')
     await settle()
     expect(read(first).participants.gpt.effort).toBe('low')
     const second = manager.create()
+    await flush()
     expect(second).not.toBe(first)
-    expect(manager.snapshot(second).state.agents.gpt.effort).toBe('low')
-
-    manager.setEffort(second, 'gpt', 'low') // unchanged: nothing more to save
-    expect(savedEfforts).toHaveLength(1)
-  })
-
-  it('starts with the efforts it was given and updates an empty conversation already open', () => {
-    const { manager } = setup(undefined, { claude: 'high' })
-    const first = manager.create()
-    expect(manager.snapshot(first).state.agents.claude.effort).toBe('high')
-    const other = manager.create()
-    expect(other).toBe(first)
+    expect(manager.snapshot(second).state.agents.gpt).toMatchObject({ model: 'big', effort: 'medium' })
   })
   it('lists a conversation in dialogue mode, and saves that it ended when quitting', async () => {
     const { manager, claude, gpt, read } = setup()
     const id = manager.create()
     manager.send(id, { text: '議論して', to: 'all' })
+    await flush()
     claude.reply('賛成')
     gpt.reply('反対')
     await settle()
@@ -272,15 +272,13 @@ describe('ChatManager', () => {
     expect(saved.messages.at(-1)).toMatchObject({ from: 'system', notice: 'dialogue-stop' })
     expect(saved.messages.at(-2)).toMatchObject({ from: 'claude', to: 'gpt' })
   })
-  it('keeps a chosen model for new conversations, and drops an effort the new model does not take', async () => {
-    const { manager, savedModels, savedEfforts } = setup()
+  it('switches to the recommended effort when the chosen model does not take the current one', async () => {
+    const { manager } = setup()
     const first = manager.create()
     manager.setEffort(first, 'claude', 'high')
     manager.setModel(first, 'claude', 'tiny') // the fake CLI's 「tiny」 only takes low
     await settle()
-    expect(savedModels).toEqual([{ claude: 'tiny', gpt: null }])
-    expect(manager.snapshot(first).state.agents.claude).toMatchObject({ model: 'tiny', effort: null })
-    expect(savedEfforts.at(-1)).toEqual({ claude: null, gpt: null })
+    expect(manager.snapshot(first).state.agents.claude).toMatchObject({ model: 'tiny', effort: 'low' })
 
     manager.setModel(first, 'claude', 'big')
     manager.setEffort(first, 'claude', 'high')
@@ -297,6 +295,7 @@ describe('ChatManager', () => {
 
     manager.setApprovalMode(code, 'auto')
     manager.send(code, { text: '直して', to: 'claude' })
+    await flush()
     claude.reply('直しました')
     await settle()
     expect(read(code)).toMatchObject({ kind: 'code', workdir: '/work/app', approvalMode: 'auto', title: '直して' })
@@ -305,6 +304,7 @@ describe('ChatManager', () => {
     const { manager, directory, claude, read } = setup()
     const code = manager.createCode('/work/新しい会話/')
     manager.send(code, { text: 'READMEを見直す', to: 'claude' })
+    await flush()
     claude.reply('了解')
     await settle()
     expect(manager.snapshot(code).state.title).toBe('READMEを見直す')

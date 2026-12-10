@@ -140,6 +140,7 @@ describe('ClaudeAdapter.buildArgs', () => {
 // Shape of Claude Code's answer to an `initialize` control request (trimmed).
 const MODELS = [
   { value: 'default', resolvedModel: 'claude-opus-5-5', displayName: 'Default (recommended)', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] },
+  { value: 'opus', resolvedModel: 'claude-opus-5-5', displayName: 'Opus 5.5', description: 'Most capable', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] },
   { value: 'sonnet', resolvedModel: 'claude-sonnet-5-5', displayName: 'Sonnet 5.5', description: 'Most efficient', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high'] },
   { value: 'claude-haiku-4-5-20251001', displayName: 'Haiku 4.5', description: 'Fastest' },
 ]
@@ -150,34 +151,46 @@ const initializeAnswer = JSON.stringify({
 
 describe('Claude model list', () => {
   it('reads the models from the initialize answer and ignores other lines', () => {
-    expect(parseModelList(initializeAnswer)?.map((m) => m.value)).toEqual(['default', 'sonnet', 'claude-haiku-4-5-20251001'])
+    expect(parseModelList(initializeAnswer)?.map((m) => m.value)).toEqual(['default', 'opus', 'sonnet', 'claude-haiku-4-5-20251001'])
     expect(parseModelList(JSON.stringify({ type: 'system', subtype: 'init' }))).toBeNull()
     expect(parseModelList('not json')).toBeNull()
   })
 
-  it('offers the models (「default」 is 「自動」) with the efforts of the model in use, and lets an ID be typed', async () => {
-    // A stand-in for `claude` that answers the initialize request.
+  it('offers the models with the recommended one and the recommended effort of each, and lets an ID be typed', async () => {
+    // A stand-in for `claude` that answers the control requests, with the effort each model starts at.
     const folder = mkdtempSync(path.join(tmpdir(), 'agentsync-fake-claude-'))
     const binary = path.join(folder, 'claude')
-    writeFileSync(binary, `#!/bin/sh\nread line\nprintf '%s\\n' '${initializeAnswer}'\nsleep 5\n`)
+    const script = `
+      const efforts = { opus: 'medium', sonnet: 'high' }
+      let model = 'opus'
+      require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
+        const { request_id, request } = JSON.parse(line)
+        let response = {}
+        if (request.subtype === 'initialize') response = { models: ${JSON.stringify(MODELS)} }
+        if (request.subtype === 'apply_flag_settings') model = request.settings.model
+        if (request.subtype === 'get_settings') response = { applied: { model, effort: efforts[model] ?? null } }
+        console.log(JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id, response } }))
+      })
+    `
+    writeFileSync(binary, `#!${process.execPath}\n${script}`)
     chmodSync(binary, 0o755)
     const adapter = new ClaudeAdapter({ resolveBinary: async () => binary, env: () => process.env, listCwd: folder })
 
-    const auto = await adapter.choices(null)
-    expect(auto).toEqual({
+    await expect(adapter.choices(null)).resolves.toEqual({
       models: [
+        { value: 'opus', label: 'Opus 5.5', description: 'Most capable' },
         { value: 'sonnet', label: 'Sonnet 5.5', description: 'Most efficient' },
         { value: 'claude-haiku-4-5-20251001', label: 'Haiku 4.5', description: 'Fastest' },
       ],
-      defaultModel: null,
+      recommendedModel: 'opus', // 「default」 is offered under its own name
       customModel: true,
       efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
-      defaultEffort: null,
+      recommendedEffort: 'medium',
     })
-    expect((await adapter.choices('sonnet')).efforts).toEqual(['low', 'medium', 'high'])
+    await expect(adapter.choices('sonnet')).resolves.toMatchObject({ efforts: ['low', 'medium', 'high'], recommendedEffort: 'high' })
     expect((await adapter.choices('claude-sonnet-5-5')).efforts).toEqual(['low', 'medium', 'high']) // by full ID
-    expect((await adapter.choices('claude-haiku-4-5-20251001')).efforts).toEqual([]) // no effort setting
-    expect((await adapter.choices('my-custom-model')).efforts).toEqual(['low', 'medium', 'high', 'xhigh', 'max'])
+    await expect(adapter.choices('claude-haiku-4-5-20251001')).resolves.toMatchObject({ efforts: [], recommendedEffort: null }) // no effort setting
+    await expect(adapter.choices('my-custom-model')).resolves.toMatchObject({ efforts: ['low', 'medium', 'high', 'xhigh', 'max'], recommendedEffort: null })
     adapter.dispose()
   })
 })

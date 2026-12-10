@@ -7,10 +7,8 @@ import { defaultSettings, SettingsStore } from '../src/main/store/settingsStore'
 const fileIn = () => path.join(mkdtempSync(path.join(tmpdir(), 'agentsync-settings-')), 'settings.json')
 
 describe('SettingsStore', () => {
-  it('starts with the CLI settings when there is no file yet', () => {
+  it('starts with the CLIs looked up on PATH when there is no file yet', () => {
     expect(new SettingsStore(fileIn()).load()).toEqual({
-      models: { claude: null, gpt: null },
-      efforts: { claude: null, gpt: null },
       cliPaths: { claude: null, codex: null },
     })
   })
@@ -19,13 +17,9 @@ describe('SettingsStore', () => {
     const file = fileIn()
     const store = new SettingsStore(file)
     store.update((next) => {
-      next.models.claude = 'sonnet'
-      next.efforts.gpt = 'low'
       next.cliPaths.codex = '/opt/homebrew/bin/codex'
     })
     expect(new SettingsStore(file).load()).toEqual({
-      models: { claude: 'sonnet', gpt: null },
-      efforts: { claude: null, gpt: 'low' },
       cliPaths: { claude: null, codex: '/opt/homebrew/bin/codex' },
     })
     expect(JSON.parse(readFileSync(file, 'utf8')).version).toBe(1)
@@ -34,11 +28,11 @@ describe('SettingsStore', () => {
 
   it('hands out copies, so a change elsewhere is not saved by accident', () => {
     const store = new SettingsStore(fileIn())
-    store.load().models.claude = 'opus'
-    expect(store.load().models.claude).toBeNull()
+    store.load().cliPaths.claude = '/usr/local/bin/claude'
+    expect(store.load().cliPaths.claude).toBeNull()
   })
 
-  it('ignores a broken file and values that are not valid', () => {
+  it('ignores a broken file, values that are not valid and the models an earlier version kept', () => {
     const file = fileIn()
     writeFileSync(file, '{ not json')
     expect(new SettingsStore(file).load()).toEqual(defaultSettings())
@@ -52,8 +46,6 @@ describe('SettingsStore', () => {
       }),
     )
     expect(new SettingsStore(file).load()).toEqual({
-      models: { claude: null, gpt: 'gpt-6-luna' },
-      efforts: { claude: 'max', gpt: null },
       cliPaths: { claude: null, codex: '/usr/local/bin/codex' },
     })
   })
