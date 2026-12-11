@@ -3,7 +3,6 @@ import { AGENT_IDS, DISPLAY_NAMES, type AgentId, type UsageReport } from '../../
 import { errorMessage } from '../errors'
 import { Modal } from './Modal'
 
-const SOURCES: Record<AgentId, string> = { claude: 'Claude Code の /usage ', gpt: 'Codex の使用量' }
 
 /** Each plan's usage limits, as bars. Reading them uses none of them. */
 export function UsagePanel({ onClose }: { onClose(): void }) {
@@ -35,7 +34,7 @@ export function UsagePanel({ onClose }: { onClose(): void }) {
       }
     >
       {error && <p className="error">{error}</p>}
-      {!usage && !error && <p className="modal-note">読み込み中…（各 CLI に問い合わせています）</p>}
+      {!usage && !error && <p className="modal-note">読み込み中…</p>}
       {usage &&
         AGENT_IDS.map((id) => (
           <section key={id} className="usage-section">
@@ -61,7 +60,6 @@ export function UsagePanel({ onClose }: { onClose(): void }) {
                 {window.resets && <p className="usage-reset">リセット: {window.resets}</p>}
               </div>
             ))}
-            <p className="modal-note">{SOURCES[id]}から読んでいます（使用枠は使いません）。</p>
           </section>
         ))}
       {at && <p className="modal-note">{at.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })} 時点</p>}

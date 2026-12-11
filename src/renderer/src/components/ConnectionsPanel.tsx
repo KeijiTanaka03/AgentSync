@@ -52,9 +52,6 @@ export function ConnectionsPanel({ onClose }: { onClose(): void }) {
         </button>
       }
     >
-      <p className="modal-note">
-        Claude と GPT は、それぞれの CLI につないだ連携（MCP サーバー）を、普段どおり使えます。読み取りはそのまま進み、作成・変更・削除は承認カードで確認します。
-      </p>
       {message && <p className="connections-message">{message}</p>}
       {!lists && <p className="modal-note">読み込み中…</p>}
       {lists &&
@@ -99,9 +96,6 @@ export function ConnectionsPanel({ onClose }: { onClose(): void }) {
             <AddConnection busy={busy} onAdd={(name, url) => act(() => window.agentsync.addConnection(cli.id, name, url))} />
           </section>
         ))}
-      <p className="modal-note">
-        追加と削除は各 CLI の設定（Claude Code はユーザー全体、Codex は ~/.codex/config.toml）を書き換えます。ターミナルで CLI を使うときにも反映されます。
-      </p>
     </Modal>
   )
 }

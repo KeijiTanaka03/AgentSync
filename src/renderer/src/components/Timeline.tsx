@@ -78,20 +78,10 @@ export function Timeline({ messages, agents, kind = 'chat', onApprove, onAnswer,
           kind === 'code' ? (
             <div className="empty">
               <h2>このフォルダで作業を頼んでみましょう</h2>
-              <p>
-                宛先を Claude か GPT にすると、その 1 人がファイルを変更し、コマンドを実行できます（承認制なら、その前に確認します）。
-                <br />
-                「全員」宛てと対話モードでは、2 人とも読み取り専用で、コードを読みながら答えます。
-              </p>
             </div>
           ) : (
             <div className="empty">
               <h2>Claude と GPT に話しかけてみましょう</h2>
-              <p>
-                宛先を「全員」にすると、2 人に同時に届きます。
-                <br />
-                入力欄の先頭に <code>@Claude</code> や <code>@GPT</code> と書いても、宛先を切り替えられます。
-              </p>
             </div>
           )
         ) : (

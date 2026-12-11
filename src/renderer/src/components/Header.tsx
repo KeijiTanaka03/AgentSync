@@ -216,7 +216,6 @@ function AgentMenu({ agent, x, y, loadChoices, onModel, onEffort, onClose }: Age
           </div>
         </>
       )}
-      <p className="menu-note">次の返事から変わります。新しい会話は推奨の設定で始まります。</p>
     </PopupMenu>
   )
 }

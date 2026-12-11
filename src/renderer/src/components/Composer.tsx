@@ -466,9 +466,6 @@ export function Composer({
               </span>
             </button>
           ))}
-          <p className="menu-note">
-            実装役を選ぶと、次に送る依頼から実装＋レビューが始まります（レビュー役が APPROVED と返すか 3 往復で終了）。同じ役割をもう一度選ぶと解除です。
-          </p>
         </PopupMenu>
       )}
     </form>

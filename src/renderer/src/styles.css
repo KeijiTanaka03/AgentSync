@@ -519,15 +519,6 @@ button {
   font-size: 11.5px;
 }
 
-.menu-note {
-  margin: 4px 0 0;
-  padding: 7px 10px 3px;
-  border-top: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 11.5px;
-  line-height: 1.5;
-}
-
 .chat {
   flex: 1 1 auto;
   min-width: 0;
@@ -852,14 +843,6 @@ button {
   font-family: var(--font-serif);
   font-size: 24px;
   font-weight: 600;
-}
-
-.empty code {
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: var(--code-bg);
-  font-family: var(--font-mono);
-  font-size: 13px;
 }
 
 .row {
@@ -1708,12 +1691,6 @@ button {
 
 .dialogue-next {
   color: var(--muted);
-}
-
-.dialogue-hint {
-  margin-left: auto;
-  color: var(--muted);
-  font-size: 12px;
 }
 
 .conversation-dialogue {

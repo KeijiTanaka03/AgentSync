@@ -168,9 +168,8 @@ function DialogueBar({ dialogue, agents }: { dialogue: DialogueState; agents: Re
     <div className="dialogue-bar" role="status">
       <LoopIcon size={15} className="dialogue-bar-icon" />
       <b>対話モード中</b>
-      <span>{dialogue.turns} 発言 · 止めるまで続きます</span>
+      <span>{dialogue.turns} 発言</span>
       <span className="dialogue-next">次: {DISPLAY_NAMES[after]}</span>
-      <span className="dialogue-hint">もう一度「対話モード」を押すと止まります</span>
     </div>
   )
 }
@@ -183,10 +182,9 @@ function ReviewBar({ review }: { review: ReviewState }) {
       <CodeIcon size={15} className="dialogue-bar-icon" />
       <b>実装＋レビュー中</b>
       <span>
-        {review.round}/{review.maxRounds} 往復 · APPROVED か上限で止まります
+        {review.round}/{review.maxRounds} 往復
       </span>
       <span className="dialogue-next">いま: {now}</span>
-      <span className="dialogue-hint">もう一度「実装＋レビュー」を押すと止まります</span>
     </div>
   )
 }
