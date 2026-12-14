@@ -29,6 +29,7 @@ describe('sidebar usage', () => {
     const now = new Date(2026, 10, 17, 9, 0) // a Tuesday
     expect(formatReset(new Date(2026, 10, 17, 18, 59).toISOString(), true, now)).toBe('18:59')
     expect(formatReset(new Date(2026, 10, 19, 14, 0).toISOString(), true, now)).toBe('木 14:00')
+    expect(formatReset(new Date(2026, 10, 23, 22, 29).toISOString(), true, now)).toBe('月 22:29')
     expect(formatReset(new Date(2026, 10, 30, 14, 0).toISOString(), true, now)).toBe('11/30')
     expect(formatReset(new Date(2026, 10, 19, 14, 0).toISOString(), false, now)).toBe('11/19(木) 14:00')
   })

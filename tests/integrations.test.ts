@@ -14,8 +14,8 @@ Last 24h · 626 requests · 35 sessions
 `
     expect(parseClaudeUsage(text, new Date('2026-11-17T05:00:00Z'))).toEqual([
       { label: '5 時間枠', usedPercent: 85, resetsAt: '2026-11-17T09:59:00.000Z' },
-      { label: '今週（全モデル）', usedPercent: 80, resetsAt: '2026-11-18T04:59:00.000Z' },
-      { label: '今週（Fable）', usedPercent: 0, resetsAt: '2026-11-18T05:00:00.000Z' },
+      { label: '1 週間', usedPercent: 80, resetsAt: '2026-11-18T04:59:00.000Z' },
+      { label: '1 週間（Fable）', usedPercent: 0, resetsAt: '2026-11-18T05:00:00.000Z' },
     ])
   })
 

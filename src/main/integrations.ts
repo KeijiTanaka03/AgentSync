@@ -68,7 +68,7 @@ export function parseClaudeUsage(text: string, now = new Date()): UsageWindow[] 
     const name = match[1]!
     const scoped = /^Current week \((.+)\)$/.exec(name)
     const label =
-      name === 'Current session' ? '5 時間枠' : name === 'Current week (all models)' ? '今週（全モデル）' : scoped ? `今週（${scoped[1]}）` : name
+      name === 'Current session' ? '5 時間枠' : name === 'Current week (all models)' ? '1 週間' : scoped ? `1 週間（${scoped[1]}）` : name
     const resets = match[3] ? parseClaudeReset(match[3], now) : null
     windows.push({ label, usedPercent: Number(match[2]), resetsAt: resets ? resets.toISOString() : null })
   }
