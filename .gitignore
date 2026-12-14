@@ -24,3 +24,6 @@ npm-debug.log*
 
 # Legacy machine-local AgentSync settings
 .agentsync.local.json
+
+# アイコンの作業ファイル（コミットしない）
+PLAN/icon/
