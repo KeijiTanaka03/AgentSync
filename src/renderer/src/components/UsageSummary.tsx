@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AGENT_IDS, DISPLAY_NAMES, type AgentId, type UsageReport } from '../../../shared/types'
 import { errorMessage } from '../errors'
+import { formatReset } from '../resetTime'
 
 type Usage = Record<AgentId, UsageReport>
 // Share an in-flight read across StrictMode's mount cycle.
@@ -65,12 +66,13 @@ export function UsageSummaryAgent({ id, report, stale = false }: { id: AgentId; 
       {report?.windows.length ? report.windows.map((item) => {
         const percent = Math.max(0, Math.min(100, Number.isFinite(item.usedPercent) ? item.usedPercent : 0))
         return (
-          <div className="usage-summary-window" key={item.label} title={report.error ?? (item.resets ? `リセット: ${item.resets}` : undefined)}>
+          <div className="usage-summary-window" key={item.label} title={report.error ?? (item.resetsAt ? `リセット: ${formatReset(item.resetsAt)}` : undefined)}>
             <span className="usage-summary-label">{item.label}</span>
             <div className="usage-bar" role="meter" aria-label={`${DISPLAY_NAMES[id]} ${item.label}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
               <span className={`usage-fill${percent >= 90 ? ' usage-high' : percent >= 70 ? ' usage-mid' : ''}`} style={{ width: `${percent}%` }} />
             </div>
             <span className="usage-summary-percent">{Math.round(percent)}%{stale || report.error ? ' *' : ''}</span>
+            <span className="usage-summary-reset">{item.resetsAt ? formatReset(item.resetsAt, true) : ''}</span>
           </div>
         )
       }) : <span className="usage-summary-unavailable" title={report?.error ?? undefined}>{report ? report.error ? '取得できません' : 'データなし' : '—'}</span>}

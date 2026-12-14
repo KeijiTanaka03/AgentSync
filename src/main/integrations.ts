@@ -15,8 +15,52 @@ function run(binary: string, args: string[], options: { cwd: string; env: NodeJS
   })
 }
 
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+
+/** How far `zone` is ahead of UTC at `time`, in milliseconds (0 for a zone not known). */
+function zoneOffset(time: number, zone: string | undefined): number {
+  try {
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' })
+        .formatToParts(time)
+        .map((p) => [p.type, Number(p.value)]),
+    )
+    return Date.UTC(parts.year!, parts.month! - 1, parts.day!, parts.hour!, parts.minute!, parts.second!) - Math.floor(time / 1000) * 1000
+  } catch {
+    return 0
+  }
+}
+
+/**
+ * 「Nov 17 at 6:59pm (Asia/Tokyo)」 or 「6:59pm (Asia/Tokyo)」 (today) from /usage, as the next such moment
+ * after `now`. Null when it cannot be read.
+ */
+export function parseClaudeReset(text: string, now: Date): Date | null {
+  const match = /^(?:([a-z]{3})[a-z]*\.?\s+(\d{1,2})(?:,?\s+(\d{4}))?\s+at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\s*(?:\(([^)]+)\))?$/i.exec(text.trim())
+  if (!match) return null
+  const [, monthName, dayText, yearText, hourText, minuteText, half, zone] = match
+  const hour = (Number(hourText) % 12) + (half!.toLowerCase() === 'pm' ? 12 : 0)
+  const minute = Number(minuteText ?? 0)
+  const month = monthName ? MONTHS.indexOf(monthName.toLowerCase()) : -1
+  if (monthName && month < 0) return null
+  // The wall clock of `now` in the zone, to take today's date and this year from.
+  const local = new Date(now.getTime() + zoneOffset(now.getTime(), zone))
+  const at = (year: number, monthIndex: number, day: number) => {
+    const guess = Date.UTC(year, monthIndex, day, hour, minute)
+    return new Date(guess - zoneOffset(guess, zone))
+  }
+  if (!monthName) {
+    const today = at(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate())
+    return today.getTime() < now.getTime() ? at(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + 1) : today
+  }
+  const year = yearText ? Number(yearText) : local.getUTCFullYear()
+  const result = at(year, month, Number(dayText))
+  // 「Jan 2」 read in late December is next year's.
+  return !yearText && result.getTime() < now.getTime() - 86_400_000 ? at(year + 1, month, Number(dayText)) : result
+}
+
 /** 「Current session: 77% used · resets Nov 17 at 6:59pm (Asia/Tokyo)」 and the like, from Claude Code's /usage. */
-export function parseClaudeUsage(text: string): UsageWindow[] {
+export function parseClaudeUsage(text: string, now = new Date()): UsageWindow[] {
   const windows: UsageWindow[] = []
   for (const line of text.split('\n')) {
     const match = /^\s*(.+?):\s*(\d+(?:\.\d+)?)% used(?:\s*·\s*resets\s+(.+?))?\s*$/.exec(line)
@@ -25,7 +69,8 @@ export function parseClaudeUsage(text: string): UsageWindow[] {
     const scoped = /^Current week \((.+)\)$/.exec(name)
     const label =
       name === 'Current session' ? '5 時間枠' : name === 'Current week (all models)' ? '今週（全モデル）' : scoped ? `今週（${scoped[1]}）` : name
-    windows.push({ label, usedPercent: Number(match[2]), resets: match[3] ?? null })
+    const resets = match[3] ? parseClaudeReset(match[3], now) : null
+    windows.push({ label, usedPercent: Number(match[2]), resetsAt: resets ? resets.toISOString() : null })
   }
   return windows
 }
@@ -60,9 +105,8 @@ function windowLabel(minutes: number | null): string {
   return minutes % 1_440 === 0 ? `${minutes / 1_440} 日` : `${Math.round(minutes / 60)} 時間枠`
 }
 
-function resetText(epochSeconds: number | null): string | null {
-  if (!epochSeconds) return null
-  return new Date(epochSeconds * 1000).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+function resetTime(epochSeconds: number | null): string | null {
+  return epochSeconds ? new Date(epochSeconds * 1000).toISOString() : null
 }
 
 /** The answer to Codex's `account/rateLimits/read`, as windows. */
@@ -75,7 +119,7 @@ export function codexUsageWindows(response: { rateLimits?: RateLimitSnapshot; ra
       .map((w) => ({
         label: `${snapshots.length > 1 && snapshot.limitName ? `${snapshot.limitName} · ` : ''}${windowLabel(w.windowDurationMins)}`,
         usedPercent: w.usedPercent,
-        resets: resetText(w.resetsAt),
+        resetsAt: resetTime(w.resetsAt),
       })),
   )
 }

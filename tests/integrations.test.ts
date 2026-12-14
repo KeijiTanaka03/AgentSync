@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { codexUsageWindows, parseClaudeConnections, parseClaudeUsage, parseCodexConnections } from '../src/main/integrations'
+import { codexUsageWindows, parseClaudeConnections, parseClaudeReset, parseClaudeUsage, parseCodexConnections } from '../src/main/integrations'
 
 describe('parseClaudeUsage', () => {
   it('reads the limit lines of /usage and skips the advice under them', () => {
@@ -12,11 +12,20 @@ Current week (Fable): 0% used · resets Nov 18 at 2pm (Asia/Tokyo)
 Last 24h · 626 requests · 35 sessions
   99%  Stop sessions you no longer need · some ran 8 hours or more
 `
-    expect(parseClaudeUsage(text)).toEqual([
-      { label: '5 時間枠', usedPercent: 85, resets: 'Nov 17 at 6:59pm (Asia/Tokyo)' },
-      { label: '今週（全モデル）', usedPercent: 80, resets: 'Nov 18 at 1:59pm (Asia/Tokyo)' },
-      { label: '今週（Fable）', usedPercent: 0, resets: 'Nov 18 at 2pm (Asia/Tokyo)' },
+    expect(parseClaudeUsage(text, new Date('2026-11-17T05:00:00Z'))).toEqual([
+      { label: '5 時間枠', usedPercent: 85, resetsAt: '2026-11-17T09:59:00.000Z' },
+      { label: '今週（全モデル）', usedPercent: 80, resetsAt: '2026-11-18T04:59:00.000Z' },
+      { label: '今週（Fable）', usedPercent: 0, resetsAt: '2026-11-18T05:00:00.000Z' },
     ])
+  })
+
+  it('reads a reset time given without a date as the next one, and a January date in December as next year', () => {
+    const now = new Date('2026-12-31T12:00:00Z') // 21:00 in Tokyo
+    expect(parseClaudeReset('11:30pm (Asia/Tokyo)', now)?.toISOString()).toBe('2026-12-31T14:30:00.000Z')
+    expect(parseClaudeReset('8am (Asia/Tokyo)', now)?.toISOString()).toBe('2026-12-31T23:00:00.000Z') // tomorrow
+    expect(parseClaudeReset('Jan 2 at 9am (Asia/Tokyo)', now)?.toISOString()).toBe('2027-01-02T00:00:00.000Z')
+    expect(parseClaudeReset('Dec 31 at 9:00am (America/New_York)', now)?.toISOString()).toBe('2026-12-31T14:00:00.000Z')
+    expect(parseClaudeReset('soon', now)).toBeNull()
   })
 
   it('finds nothing in unrelated text', () => {
@@ -29,8 +38,8 @@ describe('codexUsageWindows', () => {
 
   it('names the 5-hour and weekly windows', () => {
     expect(codexUsageWindows({ rateLimits: { primary: window(12, 300), secondary: window(40, 10_080) } })).toEqual([
-      { label: '5 時間枠', usedPercent: 12, resets: null },
-      { label: '1 週間', usedPercent: 40, resets: null },
+      { label: '5 時間枠', usedPercent: 12, resetsAt: null },
+      { label: '1 週間', usedPercent: 40, resetsAt: null },
     ])
   })
 

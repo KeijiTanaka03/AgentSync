@@ -301,8 +301,8 @@ export interface AgentChoices {
 export interface UsageWindow {
   label: string
   usedPercent: number
-  /** When it resets, as text for showing (null when unknown). */
-  resets: string | null
+  /** When it resets (ISO 8601; null when unknown). */
+  resetsAt: string | null
 }
 
 export interface UsageReport {

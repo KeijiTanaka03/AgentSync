@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { AGENT_IDS, DISPLAY_NAMES, type AgentId, type UsageReport } from '../../../shared/types'
 import { errorMessage } from '../errors'
+import { formatReset } from '../resetTime'
 import { Modal } from './Modal'
 
 
@@ -57,7 +58,7 @@ export function UsagePanel({ onClose }: { onClose(): void }) {
                     style={{ width: `${Math.min(100, window.usedPercent)}%` }}
                   />
                 </div>
-                {window.resets && <p className="usage-reset">リセット: {window.resets}</p>}
+                {window.resetsAt && <p className="usage-reset">リセット: {formatReset(window.resetsAt)}</p>}
               </div>
             ))}
           </section>
