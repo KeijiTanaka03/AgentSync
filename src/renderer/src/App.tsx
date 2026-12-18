@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { ChatView } from './components/ChatView'
 import { ConnectionsPanel } from './components/ConnectionsPanel'
 import { Sidebar } from './components/Sidebar'
@@ -8,6 +8,14 @@ import { SplitIcon } from './components/icons'
 import type { ConversationKind, SendTarget } from '../../shared/types'
 import { errorMessage } from './errors'
 import { useConversations } from './useConversations'
+
+const SIDEBAR_MIN = 180
+const SIDEBAR_MAX = 440
+const SIDEBAR_WIDTH_KEY = 'agentsync-sidebar-width'
+
+function clampSidebarWidth(width: number): number {
+  return Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, Math.round(width)))
+}
 
 function saved<T>(key: string): Record<string, T> {
   try {
@@ -25,6 +33,14 @@ function forget<T>(current: Record<string, T>, id: string): Record<string, T> {
 }
 
 export function App() {
+  const [sidebarWidth, setSidebarWidth] = useState(() => {
+    const stored = Number(localStorage.getItem(SIDEBAR_WIDTH_KEY))
+    return Number.isFinite(stored) && stored > 0 ? clampSidebarWidth(stored) : 256
+  })
+  useEffect(() => {
+    localStorage.setItem(SIDEBAR_WIDTH_KEY, String(sidebarWidth))
+  }, [sidebarWidth])
+
   const conversations = useConversations()
   const [unread, setUnread] = useState(() => saved<number>('agentsync-unread'))
   const [recipients, setRecipients] = useState(() => saved<SendTarget>('agentsync-recipients'))
@@ -159,7 +175,7 @@ export function App() {
   if (!conversations) return <div className="loading">読み込み中…</div>
 
   return (
-    <div className="app">
+    <div className="app" style={{ '--sidebar-width': `${sidebarWidth}px` } as CSSProperties}>
       <Sidebar
         conversations={conversations}
         activeId={activeId}
@@ -174,6 +190,30 @@ export function App() {
         onDelete={deleteConversation}
         onConnections={() => setPanel('connections')}
         onUsage={() => setPanel('usage')}
+      />
+      <div
+        className="sidebar-divider"
+        role="separator"
+        aria-label="左のツリーの幅を調整"
+        aria-orientation="vertical"
+        aria-valuemin={SIDEBAR_MIN}
+        aria-valuemax={SIDEBAR_MAX}
+        aria-valuenow={sidebarWidth}
+        tabIndex={0}
+        onPointerDown={(event) => {
+          if (event.button === 0) event.currentTarget.setPointerCapture(event.pointerId)
+        }}
+        onPointerMove={(event) => {
+          if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
+          const left = event.currentTarget.parentElement!.getBoundingClientRect().left
+          setSidebarWidth(clampSidebarWidth(event.clientX - left))
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+            event.preventDefault()
+            setSidebarWidth((width) => clampSidebarWidth(width + (event.key === 'ArrowRight' ? 10 : -10)))
+          }
+        }}
       />
       <div className={`chat-workspace${split ? ' is-split' : ''}`}>
         <div className="workspace-toolbar">

@@ -105,13 +105,14 @@ button {
 /* ---------- layout ---------- */
 
 .app {
+  position: relative;
   display: flex;
   height: 100%;
 }
 
 .sidebar {
-  flex: 0 0 256px;
-  min-width: 0; /* stay 256px wide; long titles are cut with an ellipsis instead */
+  flex: 0 0 var(--sidebar-width, 256px);
+  min-width: 0; /* long titles are cut with an ellipsis instead of widening it */
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -2111,6 +2112,7 @@ button.attachment-chip,
 .chat-pane > .chat { min-height: 0; }
 .pane-divider { width: 7px; flex-shrink: 0; background: var(--sidebar); cursor: col-resize; touch-action: none; display: grid; place-items: center; }
 .pane-divider::after { content: ''; width: 2px; height: 30px; border-radius: 2px; background: var(--line-strong); }
+.sidebar-divider { position: absolute; inset: 0 auto 0 calc(var(--sidebar-width, 256px) - 3px); z-index: 1; width: 7px; cursor: col-resize; touch-action: none; -webkit-app-region: no-drag; }
 .is-split .header { flex-wrap: wrap; gap: 6px; padding: 10px 14px; }
 .is-split .header-title { flex-basis: 100%; }
 .is-split .workspace-chip { flex-shrink: 1; }
@@ -2122,7 +2124,10 @@ button.attachment-chip,
 .is-split .composer-wrap { padding: 8px 12px 16px; }
 .is-split .composer-actions { flex-wrap: wrap; }
 .is-split .timeline { padding-left: 14px; padding-right: 14px; }
-@media (max-width: 760px) { .workspace-toolbar { padding-left: 84px; } }
+@media (max-width: 760px) {
+  .workspace-toolbar { padding-left: 84px; }
+  .sidebar-divider { display: none; }
+}
 
 
 /* Plan usage stays visible while the conversation list scrolls. */
