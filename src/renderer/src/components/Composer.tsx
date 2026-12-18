@@ -1,4 +1,4 @@
-import { useEffect, useId, useImperativeHandle, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type Ref } from 'react'
+import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type Ref } from 'react'
 import { AGENT_IDS, DISPLAY_NAMES, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, isAgentId, otherAgent, type ApprovalMode, type AttachmentUpload, type Roles, type SendTarget } from '../../../shared/types'
 import { parseLeadingMention } from '../../../shared/validate'
 import { errorMessage } from '../errors'
@@ -140,7 +140,6 @@ export function Composer({
     setText(value)
     setRecalled(null)
     requestAnimationFrame(() => {
-      resize()
       if (element) element.selectionStart = element.selectionEnd = before.length + inserted.length
     })
   }
@@ -161,8 +160,6 @@ export function Composer({
   }, [draftKey, text, recalled, attachments.files])
 
   useEffect(() => {
-    // A restored draft opens at its full height.
-    if (box.current?.value) requestAnimationFrame(resize)
     // Leaving the thread right after typing still keeps the last keys.
     return () => {
       if (draftKey && unsaved.current !== null) saveDraft(draftKey, unsaved.current)
@@ -215,12 +212,12 @@ export function Composer({
     })
   }
 
-  const resize = () => {
+  useLayoutEffect(() => {
     const element = box.current
     if (!element) return
     element.style.height = 'auto'
     element.style.height = `${Math.min(element.scrollHeight, MAX_HEIGHT)}px`
-  }
+  }, [text])
 
   const submit = async () => {
     if (busyWithFiles.current) return
@@ -245,7 +242,6 @@ export function Composer({
       setAttachments({ files: [], error: null })
       imageCount.current = 0
       fileCount.current = 0
-      requestAnimationFrame(resize)
     } catch (error) {
       setAttachments((current) => ({ ...current, error: errorMessage(error) }))
     } finally {
@@ -262,7 +258,6 @@ export function Composer({
   const show = (value: string, atStart = false) => {
     setText(value)
     requestAnimationFrame(() => {
-      resize()
       const element = box.current
       if (element) element.selectionStart = element.selectionEnd = atStart ? 0 : value.length
     })
@@ -424,7 +419,6 @@ export function Composer({
           onChange={(event) => {
             setText(event.target.value)
             setRecalled(null)
-            resize()
           }}
           onKeyDown={onKeyDown}
           onPaste={pasteFiles}
