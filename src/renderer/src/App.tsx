@@ -201,15 +201,6 @@ export function App() {
                 />
               )}
               <section key="conversation" className={`chat-pane${selected === pane.key ? ' selected' : ''}`} aria-label={index === 0 ? '左の画面' : '右の画面'} onPointerDownCapture={() => setSelected(pane.key)} onFocusCapture={() => setSelected(pane.key)}>
-                {split && (
-                  <select className="pane-conversation" aria-label="表示するスレッド" value={pane.id ?? ''} onChange={(event) => {
-                    const id = event.target.value
-                    setPanes((current) => selectConversation(current, pane.key, id))
-                  }}>
-                    {!pane.id && <option value="" disabled>スレッドを選択</option>}
-                    {conversations.map((conversation) => <option key={conversation.id} value={conversation.id}>{conversation.title}</option>)}
-                  </select>
-                )}
                 {pane.id ? (
                   <ChatView key={pane.id} conversationId={pane.id}
                     recipient={recipients[pane.id] ?? 'all'}
