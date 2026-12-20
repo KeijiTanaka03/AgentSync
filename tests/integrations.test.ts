@@ -19,6 +19,16 @@ Last 24h · 626 requests · 35 sessions
     ])
   })
 
+  it('reads the newer lines that also tell how far into the window it is', () => {
+    const text = `Current session: 12% used · 30m of 5h · resets Dec 20 at 7pm (Asia/Tokyo)
+Current week (all models): 24% used · day 5 of 7 · resets Dec 23 at 2pm (Asia/Tokyo)
+`
+    expect(parseClaudeUsage(text, new Date('2026-12-20T05:00:00Z'))).toEqual([
+      { label: '5 時間枠', usedPercent: 12, resetsAt: '2026-12-20T10:00:00.000Z' },
+      { label: '1 週間', usedPercent: 24, resetsAt: '2026-12-23T05:00:00.000Z' },
+    ])
+  })
+
   it('reads a reset time given without a date as the next one, and a January date in December as next year', () => {
     const now = new Date('2026-12-31T12:00:00Z') // 21:00 in Tokyo
     expect(parseClaudeReset('11:30pm (Asia/Tokyo)', now)?.toISOString()).toBe('2026-12-31T14:30:00.000Z')

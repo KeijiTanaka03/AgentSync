@@ -63,13 +63,15 @@ export function parseClaudeReset(text: string, now: Date): Date | null {
 export function parseClaudeUsage(text: string, now = new Date()): UsageWindow[] {
   const windows: UsageWindow[] = []
   for (const line of text.split('\n')) {
-    const match = /^\s*(.+?):\s*(\d+(?:\.\d+)?)% used(?:\s*·\s*resets\s+(.+?))?\s*$/.exec(line)
+    const match = /^\s*(.+?):\s*(\d+(?:\.\d+)?)% used(.*)$/.exec(line)
     if (!match) continue
+    // Newer versions add parts such as 「30m of 5h」 or 「day 5 of 7」 next to the reset.
+    const resetText = /·\s*resets\s+([^·]+)/.exec(match[3]!)?.[1]
     const name = match[1]!
     const scoped = /^Current week \((.+)\)$/.exec(name)
     const label =
       name === 'Current session' ? '5 時間枠' : name === 'Current week (all models)' ? '1 週間' : scoped ? `1 週間（${scoped[1]}）` : name
-    const resets = match[3] ? parseClaudeReset(match[3], now) : null
+    const resets = resetText ? parseClaudeReset(resetText, now) : null
     windows.push({ label, usedPercent: Number(match[2]), resetsAt: resets ? resets.toISOString() : null })
   }
   return windows
