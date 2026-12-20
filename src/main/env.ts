@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { access, constants } from 'node:fs/promises'
+import { access, constants, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
 
@@ -46,12 +46,13 @@ function mergePathLists(...lists: (string | undefined)[]): string {
   return [...seen].join(path.delimiter)
 }
 
-/**
- * Apps started from Finder do not inherit the shell's PATH, so `claude` and `codex`
- * would not be found. Read PATH from the user's login shell and merge it in.
- */
-export async function loadLoginShellPath(): Promise<void> {
-  if (process.platform === 'win32') return
+/** Include installs that a desktop launcher may have missed in its inherited PATH. */
+export async function loadExecutablePath(): Promise<void> {
+  if (process.platform === 'win32') {
+    process.env.PATH = mergePathLists(process.env.PATH, windowsInstallDirectories(process.env, homedir()).join(path.delimiter))
+    return
+  }
+  // Apps started from Finder do not inherit the login shell's PATH.
   const shell = process.env.SHELL && path.isAbsolute(process.env.SHELL) ? process.env.SHELL : '/bin/zsh'
   const marker = '__AGENTSYNC_PATH__'
   const shellPath = await new Promise<string | undefined>((resolve) => {
@@ -71,15 +72,53 @@ export async function loadLoginShellPath(): Promise<void> {
   process.env.PATH = mergePathLists(shellPath, process.env.PATH, commonDirectories)
 }
 
+function windowsInstallDirectories(env: NodeJS.ProcessEnv, home: string): string[] {
+  const { join } = path.win32
+  const local = env.LOCALAPPDATA ?? join(home, 'AppData', 'Local')
+  const roaming = env.APPDATA ?? join(home, 'AppData', 'Roaming')
+  const programFiles = env.ProgramW6432 ?? env.ProgramFiles ?? 'C:\\Program Files'
+  return [
+    join(home, '.local', 'bin'),
+    join(roaming, 'npm'),
+    join(local, 'Microsoft', 'WinGet', 'Links'),
+    join(programFiles, 'WinGet', 'Links'),
+    join(programFiles, 'Git', 'cmd'),
+    join(local, 'Programs', 'Git', 'cmd'),
+  ]
+}
+
+/** Resolve npm launchers to their native executable so arguments travel directly to the CLI. */
+export function windowsExecutableCandidates(name: string, override: string | undefined, env: NodeJS.ProcessEnv, home: string): string[] {
+  const { basename, dirname, extname, isAbsolute, join } = path.win32
+  function npmExecutables(dir: string): string[] {
+    const nodeModules = basename(dir).toLowerCase() === '.bin' ? dirname(dir) : join(dir, 'node_modules')
+    if (name === 'claude') return [join(nodeModules, '@anthropic-ai', 'claude-code', 'bin', 'claude.exe')]
+    if (name !== 'codex') return []
+    // An x64 build also runs on ARM64 Windows, where npm installs the ARM64 Codex.
+    return [['x64', 'x86_64'], ['arm64', 'aarch64']].flatMap(([cpu, triple]) => {
+      const binary = join(`codex-win32-${cpu}`, 'vendor', `${triple}-pc-windows-msvc`, 'bin', 'codex.exe')
+      return [join(nodeModules, '@openai', binary), join(nodeModules, '@openai', 'codex', 'node_modules', '@openai', binary)]
+    })
+  }
+  if (override) {
+    if (!isAbsolute(override)) return []
+    if (extname(override).toLowerCase() === '.exe') return [override]
+    return basename(override).toLowerCase() === `${name}.cmd` ? npmExecutables(dirname(override)) : []
+  }
+  const fromPath = (env.PATH ?? '').split(';').map((dir) => dir.trim().replace(/^"(.*)"$/, '$1'))
+  return [...new Set([...fromPath, ...windowsInstallDirectories(env, home)].filter(isAbsolute))]
+    .flatMap((dir) => [join(dir, `${name}.exe`), ...npmExecutables(dir)])
+}
+
 /** Finds an executable on PATH. `override` (an absolute path) wins when given. */
 export async function findExecutable(name: string, override?: string): Promise<string | null> {
-  const candidates = override
-    ? [override]
-    : (process.env.PATH ?? '').split(path.delimiter).filter(Boolean).map((dir) => path.join(dir, name))
+  const candidates = process.platform === 'win32'
+    ? windowsExecutableCandidates(name, override, process.env, homedir())
+    : override ? [override] : (process.env.PATH ?? '').split(path.delimiter).filter(Boolean).map((dir) => path.join(dir, name))
   for (const candidate of candidates) {
     try {
       await access(candidate, constants.X_OK)
-      return candidate
+      if ((await stat(candidate)).isFile()) return candidate
     } catch {
       // try the next one
     }

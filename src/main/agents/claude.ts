@@ -350,6 +350,7 @@ export class ClaudeAdapter implements AgentAdapter {
       const child = spawn(binary, args, {
         ...(this.options.listCwd ? { cwd: this.options.listCwd } : {}),
         env: this.options.env(),
+        windowsHide: true,
         stdio: ['pipe', 'pipe', 'ignore'],
       })
       this.children.add(child)

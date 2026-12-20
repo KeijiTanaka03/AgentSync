@@ -117,11 +117,13 @@ button {
   flex-direction: column;
   gap: 14px;
   min-height: 0;
-  padding: 48px 10px 12px; /* room for the window buttons */
+  padding: 12px 10px;
   background: var(--sidebar);
   border-right: 1px solid var(--line);
   -webkit-app-region: drag;
 }
+
+.mac-window .sidebar { padding-top: 48px; } /* keep clear of the window buttons */
 
 .brand {
   display: flex;
@@ -537,7 +539,7 @@ button {
   .sidebar {
     display: none;
   }
-  .header {
+  .mac-window .header {
     padding-left: 84px; /* keep clear of the window buttons */
   }
 }
@@ -2125,7 +2127,7 @@ button.attachment-chip,
 .is-split .composer-actions { flex-wrap: wrap; }
 .is-split .timeline { padding-left: 14px; padding-right: 14px; }
 @media (max-width: 760px) {
-  .workspace-toolbar { padding-left: 84px; }
+  .mac-window .workspace-toolbar { padding-left: 84px; }
   .sidebar-divider { display: none; }
 }
 

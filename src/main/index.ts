@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, screen, session, shell, type MenuItemConstructorOptions } from 'electron'
 import { execFile } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, statSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import path from 'node:path'
 import { readClipboardFiles, readLocalFiles } from './clipboardFiles'
 import { ReplyBadge } from './replyBadge'
@@ -33,7 +33,7 @@ import {
   removeConnection,
   startCodexLogin,
 } from './integrations'
-import { childEnv, findExecutable, loadLoginShellPath } from './env'
+import { childEnv, findExecutable, loadExecutablePath } from './env'
 import { ConversationStore } from './store/conversationStore'
 import { SettingsStore, type CliName } from './store/settingsStore'
 
@@ -125,8 +125,10 @@ async function showCliLocations(): Promise<void> {
     const name: CliName = response === 1 ? 'claude' : 'codex'
     const picked = await dialog.showOpenDialog(window, {
       title: `${CLI_LABELS[name]} を選ぶ`,
-      message: `${name} の実行ファイルを選んでください（例: /opt/homebrew/bin/${name}）`,
-      defaultPath: '/opt/homebrew/bin',
+      message: process.platform === 'win32'
+        ? `${name}.exe または npm の ${name}.cmd を選んでください`
+        : `${name} の実行ファイルを選んでください（例: /opt/homebrew/bin/${name}）`,
+      defaultPath: process.platform === 'win32' ? homedir() : '/opt/homebrew/bin',
       properties: ['openFile', 'showHiddenFiles', 'treatPackageAsDirectory'],
     })
     const file = picked.filePaths[0]
@@ -146,7 +148,7 @@ async function showCliLocations(): Promise<void> {
 /** The checked-out git branch of a folder; null when it is not a repository (or git is missing). */
 function gitBranch(dir: string): Promise<string | null> {
   return new Promise((resolve) => {
-    execFile('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: dir, timeout: 3_000, env: childEnv() }, (error, stdout) => {
+    execFile('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: dir, timeout: 3_000, env: childEnv(), windowsHide: true }, (error, stdout) => {
       resolve(error ? null : stdout.trim() || null)
     })
   })
@@ -154,7 +156,7 @@ function gitBranch(dir: string): Promise<string | null> {
 
 function git(dir: string, args: string[]): Promise<string | null> {
   return new Promise((resolve) => {
-    execFile('git', args, { cwd: dir, timeout: 10_000, maxBuffer: 16 * 1024 * 1024, env: childEnv() }, (error, stdout) => {
+    execFile('git', args, { cwd: dir, timeout: 10_000, maxBuffer: 16 * 1024 * 1024, env: childEnv(), windowsHide: true }, (error, stdout) => {
       resolve(error ? null : stdout)
     })
   })
@@ -371,7 +373,7 @@ function createWindow(): BrowserWindow {
     show: false,
     title: 'AgentSync',
     backgroundColor: '#FAF9F5',
-    titleBarStyle: 'hiddenInset',
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -688,7 +690,8 @@ if (!app.requestSingleInstanceLock()) {
     session.defaultSession.setPermissionRequestHandler((_contents, permission, callback) => callback(allowed(permission)))
     session.defaultSession.setPermissionCheckHandler((_contents, permission) => allowed(permission))
 
-    await loadLoginShellPath()
+    if (process.platform === 'win32') app.setAppUserModelId('local.agentsync.app')
+    await loadExecutablePath()
     manager = createManager()
     registerIpc()
     Menu.setApplicationMenu(buildMenu())

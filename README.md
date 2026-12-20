@@ -1,6 +1,6 @@
 # AgentSync
 
-Claude と GPT が同居する、LINE 風のグループチャットです。Mac のデスクトップアプリとして、個人で使うために作っています。
+Claude と GPT が同居する、LINE 風のグループチャットです。macOS と Windows 向けのデスクトップアプリです。
 
 - Claude と GPT に、個別に話しかけることも、両方へ同時に送ることもできます
 - 「対話モード」ボタンを押すと、その時点の会話の続きから Claude と GPT が交互に話し続けます。もう一度押すと止まります
@@ -21,12 +21,18 @@ API キーは使いません。手元に入れた **Claude Code CLI** と **Code
 
 ## 必要なもの
 
-- macOS
-- Node.js
+- macOS または Windows（x64 / ARM64）
+- ソースからビルドする場合は Node.js
 - Claude Code の CLI（`claude`）。Claude のプランでログイン済みであること
 - [Codex CLI](https://github.com/openai/codex)（`codex`）。ChatGPT のプランでログイン済みであること
 
 ## アプリとして使う
+
+### Windows
+
+PowerShell で `npm ci`、`npm run dist:win` を順に実行し、`release\AgentSync-Setup-0.1.0.exe` を開きます。Windows 版の Claude Code と Codex にログインしてからアプリを起動してください。CLI が見つからない場合は「AgentSync > CLI の場所…」で実行ファイルを指定できます。
+
+### macOS
 
 ```sh
 npm install

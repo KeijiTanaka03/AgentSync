@@ -334,6 +334,7 @@ export type MenuCommand = 'new-conversation' | 'new-code-conversation' | 'toggle
 
 /** The API the preload script exposes to the renderer as `window.agentsync`. */
 export interface AgentSyncApi {
+  readonly platform: string
   listConversations(): Promise<ConversationSummary[]>
   /** Returns the ID of a new, empty conversation (an existing empty one is reused). */
   createConversation(): Promise<string>

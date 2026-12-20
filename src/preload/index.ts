@@ -27,6 +27,7 @@ function subscribe<T>(channel: string, listener: (payload: T) => void): () => vo
 
 // The only bridge between the page and the main process. Keep it small.
 const api: AgentSyncApi = {
+  platform: process.platform,
   listConversations: () => ipcRenderer.invoke('conversations:list') as Promise<ConversationSummary[]>,
   createConversation: () => ipcRenderer.invoke('conversations:create') as Promise<string>,
   createCodeConversation: () => ipcRenderer.invoke('conversations:create-code') as Promise<string | null>,

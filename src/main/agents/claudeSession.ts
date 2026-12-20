@@ -181,7 +181,7 @@ export class ClaudeSession {
     this.sessionId = options.sessionId
     this.cache = options.cache ?? null
     this.totalTokenUsage = options.sessionId ? options.totalTokenUsage : ZERO_TOKENS
-    const child = spawn(options.binary, options.args, { cwd: options.cwd, env: options.env, stdio: ['pipe', 'pipe', 'pipe'] })
+    const child = spawn(options.binary, options.args, { cwd: options.cwd, env: options.env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
     this.child = child
     child.once('error', (error) => { this.spawnError = error })
     child.stdin.on('error', () => { void this.close() })
