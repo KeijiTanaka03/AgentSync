@@ -1,8 +1,11 @@
 import type { ComponentProps } from 'react'
 
+/** A link to a file on this computer: `file:///…`, `/Users/…`, or a Windows path such as `C:/…` (`C:%5C…` once Markdown encodes `C:\…`). */
+export const isLocalHref = (href: string) => /^(?:file:\/\/\/|\/(?!\/)|[a-z]:(?:[\\/]|%5c))/i.test(href)
+
 /** Mouse links open on double-click; keyboard activation keeps the standard link behavior. */
 export function ExternalLink({ href, children, ...props }: ComponentProps<'a'>) {
-  const local = href && (/^file:\/\/\//i.test(href) || /^\/(?!\/)/.test(href))
+  const local = href && isLocalHref(href)
   const openLocal = () => { if (href) void window.agentsync.openLocalLink(href).catch(console.error) }
   return (
     <a {...props} href={href} target="_blank" rel="noreferrer"

@@ -37,6 +37,8 @@ describe('MarkdownText', () => {
   it('preserves absolute file links embedded behind a label', () => {
     expect(html('[設計書](</work/My Project/README.md:12>)')).toContain('href="/work/My%20Project/README.md:12"')
     expect(html('[設計書](file:///work/README.md)')).toContain('href="file:///work/README.md"')
+    expect(html('[設計書](C:/work/README.md:12)')).toContain('href="C:/work/README.md:12"')
+    expect(html('[設計書](C:\\work\\README.md:12)')).toContain('href="C:%5Cwork%5CREADME.md:12"')
   })
 
 })
