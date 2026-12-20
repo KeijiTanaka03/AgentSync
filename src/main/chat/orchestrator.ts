@@ -47,7 +47,7 @@ export interface GitDiff {
 type TurnKind = 'normal' | 'dialogue' | 'implement' | 'review'
 
 /** How many implement → review rounds 実装＋レビュー runs at most. */
-export const MAX_REVIEW_ROUNDS = 3
+export const MAX_REVIEW_ROUNDS = 10
 
 /** One reply's approvals: 「今回は全部許可」 lets the rest of that reply through. */
 interface TurnApprovals {

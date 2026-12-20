@@ -631,8 +631,8 @@ describe('Orchestrator 実装＋レビュー', () => {
 
     orchestrator.setReview('claude')
     await flush()
-    expect(orchestrator.snapshot().state.review).toEqual({ implementer: 'claude', reviewer: 'gpt', round: 1, maxRounds: 3, phase: 'implement' })
-    expect(messages().find((m) => m.notice === 'review-start')!.text).toBe('ここから実装＋レビュー · 実装: Claude、レビュー: GPT（最大 3 往復）')
+    expect(orchestrator.snapshot().state.review).toEqual({ implementer: 'claude', reviewer: 'gpt', round: 1, maxRounds: 10, phase: 'implement' })
+    expect(messages().find((m) => m.notice === 'review-start')!.text).toBe('ここから実装＋レビュー · 実装: Claude、レビュー: GPT（最大 10 往復）')
     expect(claude.calls[1]!.access).toBe('write')
     expect(claude.calls[1]!.prompt).toContain("Implement + review: implement the user's last request. GPT reviews")
 
@@ -666,7 +666,7 @@ describe('Orchestrator 実装＋レビュー', () => {
     claude.reply('見ました')
     await flush()
     orchestrator.setReview('claude')
-    for (let round = 1; round <= 3; round++) {
+    for (let round = 1; round <= 10; round++) {
       await flush()
       claude.reply(`直しました ${round}`)
       await flush()
@@ -674,7 +674,7 @@ describe('Orchestrator 実装＋レビュー', () => {
       gpt.reply(`まだです ${round}`)
       await flush()
     }
-    expect(messages().at(-1)).toMatchObject({ notice: 'review-stop', text: '上限の 3 往復に達したので、実装＋レビューを止めました' })
+    expect(messages().at(-1)).toMatchObject({ notice: 'review-stop', text: '上限の 10 往復に達したので、実装＋レビューを止めました' })
     expect(claude.pending + gpt.pending).toBe(0)
   })
 

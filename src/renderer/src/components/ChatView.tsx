@@ -174,7 +174,7 @@ function DialogueBar({ dialogue, agents }: { dialogue: DialogueState; agents: Re
   )
 }
 
-/** 「実装＋レビュー中 · 1/3 往復 · いま: Claude が実装」 above the input. */
+/** 「実装＋レビュー中 · 1/10 往復 · いま: Claude が実装」 above the input. */
 function ReviewBar({ review }: { review: ReviewState }) {
   const now = review.phase === 'implement' ? `${DISPLAY_NAMES[review.implementer]} が実装` : `${DISPLAY_NAMES[review.reviewer]} がレビュー`
   return (
