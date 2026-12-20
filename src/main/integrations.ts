@@ -32,11 +32,12 @@ function zoneOffset(time: number, zone: string | undefined): number {
 }
 
 /**
- * 「Nov 17 at 6:59pm (Asia/Tokyo)」 or 「6:59pm (Asia/Tokyo)」 (today) from /usage, as the next such moment
+ * 「Nov 17 at 6:59pm (Asia/Tokyo)」 (「Nov 17, 6:59pm」 where the date format differs, as on Windows)
+ * or 「6:59pm (Asia/Tokyo)」 (today) from /usage, as the next such moment
  * after `now`. Null when it cannot be read.
  */
 export function parseClaudeReset(text: string, now: Date): Date | null {
-  const match = /^(?:([a-z]{3})[a-z]*\.?\s+(\d{1,2})(?:,?\s+(\d{4}))?\s+at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\s*(?:\(([^)]+)\))?$/i.exec(text.trim())
+  const match = /^(?:([a-z]{3})[a-z]*\.?\s+(\d{1,2})(?:,?\s+(\d{4}))?(?:\s+at|,)\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\s*(?:\(([^)]+)\))?$/i.exec(text.trim())
   if (!match) return null
   const [, monthName, dayText, yearText, hourText, minuteText, half, zone] = match
   const hour = (Number(hourText) % 12) + (half!.toLowerCase() === 'pm' ? 12 : 0)
@@ -62,7 +63,7 @@ export function parseClaudeReset(text: string, now: Date): Date | null {
 /** 「Current session: 77% used · resets Nov 17 at 6:59pm (Asia/Tokyo)」 and the like, from Claude Code's /usage. */
 export function parseClaudeUsage(text: string, now = new Date()): UsageWindow[] {
   const windows: UsageWindow[] = []
-  for (const line of text.split('\n')) {
+  for (const line of text.split(/\r?\n/)) {
     const match = /^\s*(.+?):\s*(\d+(?:\.\d+)?)% used(.*)$/.exec(line)
     if (!match) continue
     // Newer versions add parts such as 「30m of 5h」 or 「day 5 of 7」 next to the reset.
