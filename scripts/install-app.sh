@@ -12,6 +12,22 @@ case "$(uname -m)" in
 esac
 target_app="/Applications/AgentSync.app"
 
+running_agents() {
+  osascript -l JavaScript \
+    -e 'function run(args) {
+      ObjC.import("AppKit")
+      const apps = $.NSRunningApplication.runningApplicationsWithBundleIdentifier("local.agentsync.app")
+      const pids = []
+      for (let i = 0; i < apps.count; i++) {
+        const app = apps.objectAtIndex(i)
+        if (app.terminated) continue
+        pids.push(app.processIdentifier)
+        if (args[0] === "quit") app.terminate
+      }
+      return pids.join("\n")
+    }' "$1"
+}
+
 if [ "${1:-}" != "--replace" ]; then
   npm run dist
 fi
@@ -20,7 +36,8 @@ if [ ! -d "$source_app" ]; then
   echo "ビルドしたアプリが見つかりません: $source_app" >&2
   exit 1
 fi
-if pgrep -x AgentSync >/dev/null 2>&1; then
+running=$(running_agents list)
+if [ -n "$running" ]; then
   if [ "${1:-}" != "--replace" ]; then
     # The app may own the CLI that launched the updater. Run the restart independently.
     log=$(mktemp "${TMPDIR:-/tmp}/agentsync-update.XXXXXX")
@@ -36,19 +53,16 @@ if pgrep -x AgentSync >/dev/null 2>&1; then
     exit 0
   fi
 
-  osascript -l JavaScript -e '
-    ObjC.import("AppKit")
-    const apps = $.NSRunningApplication.runningApplicationsWithBundleIdentifier("local.agentsync.app")
-    for (let i = 0; i < apps.count; i++) apps.objectAtIndex(i).terminate
-  '
+  running_agents quit >/dev/null
   attempts=0
-  while pgrep -x AgentSync >/dev/null 2>&1; do
+  while [ -n "$running" ]; do
     if [ "$attempts" -ge 15 ]; then
       echo "AgentSync を終了できなかったため、更新を中止しました。" >&2
       exit 1
     fi
     sleep 1
     attempts=$((attempts + 1))
+    running=$(running_agents list)
   done
 fi
 
