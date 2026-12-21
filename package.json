@@ -13,7 +13,7 @@
     "build": "electron-vite build",
     "dist": "electron-vite build && electron-builder --mac -c.electronDist=node_modules/electron/dist",
     "dist:win": "electron-vite build && electron-builder --win --x64 --publish never",
-    "install:app": "sh scripts/install-app.sh",
+    "install:app": "node scripts/install-app.mjs",
     "preview": "node scripts/run.mjs node_modules/electron-vite/bin/electron-vite.js preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",

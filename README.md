@@ -28,9 +28,12 @@ API キーは使いません。手元に入れた **Claude Code CLI** と **Code
 
 ## アプリとして使う
 
+`npm run install:app` は実行中の OS 向けにビルドし、起動中の AgentSync を終了して、インストール後に開きます。
+Claude Code と Codex からも実行できます。起動中のアプリを更新するときは、コマンドに更新ログの場所が表示されます。
+
 ### Windows
 
-PowerShell で `npm ci`、`npm run dist:win` を順に実行し、`release\AgentSync-Setup-0.1.0.exe` を開きます。Windows 版の Claude Code と Codex にログインしてからアプリを起動してください。CLI が見つからない場合は「AgentSync > CLI の場所…」で実行ファイルを指定できます。
+PowerShell で `npm ci`、`npm run install:app` を順に実行します。Windows 版の Claude Code と Codex にログインしてからアプリを使ってください。CLI が見つからない場合は「AgentSync > CLI の場所…」で実行ファイルを指定できます。
 
 ### macOS
 
@@ -38,9 +41,6 @@ PowerShell で `npm ci`、`npm run dist:win` を順に実行し、`release\Agent
 npm install
 npm run install:app   # AgentSync.app を作り、アプリケーションフォルダに入れる
 ```
-
-更新も同じコマンドです。ビルドが成功すると、起動中の AgentSync を終了し、入れ替えてから開き直します。
-Claude Code と Codex からも実行でき、起動中のアプリを更新する場合はコマンドに更新ログの場所が表示されます。
 
 - 自分の Mac でビルドしたアプリなので、そのまま起動できます（Apple の公証は受けていません）
 - 会話は `~/Library/Application Support/AgentSync/conversations/` に、会話ごとの小さな JSON ファイルとして保存されます。ファイルは自分だけが読める権限で作ります
