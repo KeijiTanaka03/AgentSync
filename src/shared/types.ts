@@ -193,7 +193,7 @@ export interface ReviewState {
 
 /**
  * Coding conversations: who may change the project.
- * - `single`: whoever a message is addressed to; read-only when both are asked at once
+ * - `single`: whoever a message is addressed to
  * - an agent: that agent implements each request and the other reviews it (実装＋レビュー)
  */
 export type Roles = 'single' | AgentId

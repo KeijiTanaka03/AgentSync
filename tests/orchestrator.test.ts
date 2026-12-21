@@ -477,7 +477,7 @@ describe('Orchestrator in a coding conversation', () => {
     expect(orchestrator.content().approvalMode).toBe('auto')
   })
 
-  it('runs in the project folder; only the agent spoken to may change it, one at a time', async () => {
+  it('runs in the project folder; the agents spoken to may change it', async () => {
     const { claude, gpt, orchestrator } = coding()
     orchestrator.send({ text: 'テストを直して', to: 'claude' })
     await flush()
@@ -486,18 +486,23 @@ describe('Orchestrator in a coding conversation', () => {
     expect(call.prompt).toMatch(/^【AgentSync】\nThis turn you may change files/)
     expect(call.prompt).toContain('【ユーザー → あなた】\nテストを直して')
 
-    // Claude is still changing things, so GPT may only read.
     orchestrator.send({ text: '設計を見て', to: 'gpt' })
     await flush()
-    expect(gpt.calls[0]!.access).toBe('read')
-    expect(gpt.calls[0]!.prompt).toMatch(/^【AgentSync】\nThis turn is read-only/)
+    expect(gpt.calls[0]!.access).toBe('write')
     claude.reply('直しました')
     gpt.reply('良さそう')
     await flush()
 
     orchestrator.send({ text: '二人で見て', to: 'all' })
     await flush()
-    expect([claude.calls[1]!.access, gpt.calls[1]!.access]).toEqual(['read', 'read'])
+    expect([claude.calls[1]!.access, gpt.calls[1]!.access]).toEqual(['write', 'write'])
+    claude.reply('見ました')
+    gpt.reply('見ました')
+    await flush()
+
+    orchestrator.setDialogue(true)
+    await flush()
+    expect(claude.calls[2]!.access).toBe('write')
   })
 
   it('always-allow persists across replies without creating approval cards', async () => {

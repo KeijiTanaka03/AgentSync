@@ -41,7 +41,7 @@ export interface GitDiff {
 }
 
 /**
- * Who a turn is for: a normal reply, a dialogue turn (read-only), or a 実装＋レビュー turn
+ * Who a turn is for: a normal reply, a dialogue turn, or a 実装＋レビュー turn
  * (the implementer writes, the reviewer reads).
  */
 type TurnKind = 'normal' | 'dialogue' | 'implement' | 'review'
@@ -154,8 +154,6 @@ export class Orchestrator {
   private workspace: Workspace | null
   private approvalMode: ApprovalMode
   private roles: Roles
-  /** Coding: the agent whose reply may change the project now. Only one at a time. */
-  private writer: AgentId | null = null
   private readonly pendingApprovals = new Map<string, PendingApproval>()
   /**
    * Agents a message sent during a dialogue or 実装＋レビュー was meant for while they worked, but did not reach
@@ -612,9 +610,9 @@ export class Orchestrator {
     })
   }
 
-  /** What an agent may do in the running dialogue or 実装＋レビュー: only the implementer writes. */
+  /** What an agent may do in the running dialogue or 実装＋レビュー: only the reviewer reads. */
   private loopAccess(id: AgentId): Access {
-    return this.review?.implementer === id ? 'write' : 'read'
+    return this.review?.reviewer === id ? 'read' : 'write'
   }
 
   /**
@@ -630,9 +628,8 @@ export class Orchestrator {
 
     const controller = new AbortController()
     agent.controller = controller
-    const computed = this.accessFor(id, unseen, kind)
+    const computed = this.accessFor(kind)
     const access = limit === 'read' && computed === 'write' ? 'read' : computed
-    if (access === 'write') this.writer = id
     const workspace = this.workspace
     const always = approvesAll(access, this.approvalMode)
     const followups: Promise<void>[] = []
@@ -745,10 +742,7 @@ export class Orchestrator {
       for (const [approvalId, pending] of this.pendingApprovals) if (pending.messageId === reply.id) this.settleApproval(approvalId, 'deny')
       this.emit({ type: 'message:update', message: { ...reply } })
       this.updateAgent(id, { busy: false, activity: null })
-      if (access === 'write') {
-        this.writer = null
-        void this.refreshBranch()
-      }
+      if (access === 'write') void this.refreshBranch()
     }
 
     if (kind === 'dialogue') {
@@ -782,16 +776,10 @@ export class Orchestrator {
     }
   }
 
-  /**
-   * Coding: what an agent may do on this turn. Only the agent the user spoke to may change the project,
-   * and only one agent at a time; messages for everyone and dialogues are read-only.
-   */
-  private accessFor(id: AgentId, unseen: readonly ChatMessage[], kind: TurnKind): Access {
+  /** Coding: what an agent may do on this turn. Only the reviewer of 実装＋レビュー reads. */
+  private accessFor(kind: TurnKind): Access {
     if (!this.workspace) return 'chat'
-    if (kind === 'implement') return 'write'
-    if (kind === 'dialogue' || kind === 'review') return 'read'
-    const askedDirectly = unseen.some((m) => m.from === 'user' && m.to === id)
-    return askedDirectly && this.writer === null ? 'write' : 'read'
+    return kind === 'review' ? 'read' : 'write'
   }
 
   /** Shows an approval card and waits for the user's answer. */
