@@ -13,10 +13,12 @@ function reviewerOf(message: ChatMessage): AgentId {
   return otherAgent(message.implementer ?? 'claude')
 }
 
-/** The reviewer's sign that the changes are fine: APPROVED on the first line (Markdown marks allowed). */
+/**
+ * The reviewer's sign that the changes are fine: APPROVED alone on the first line of a paragraph (Markdown marks allowed).
+ * What the reviewer said while working comes before its answer.
+ */
 export function isApproved(reply: string): boolean {
-  const first = reply.split('\n').find((line) => line.trim() !== '') ?? ''
-  return /^[\s*_`#>]*APPROVED\b/.test(first)
+  return reply.split(/\n\s*\n/).some((paragraph) => /^[\s*_`#>]*APPROVED[*_`.!。]*[ \t\r]*(?:\n|$)/.test(paragraph))
 }
 
 /** What a notice in the timeline tells each agent. Prompts are in English: fewer tokens. */
@@ -38,7 +40,7 @@ function noticeForAgent(message: ChatMessage, self: AgentId): string {
         : [
             `${other} finished. Current git diff:`,
             diff ? `\n\n\`\`\`diff\n${diff}\n\`\`\`\n\n` : ' (none: not a git repository, or no changes)\n\n',
-            'Review it read-only. If there are no problems, reply with APPROVED on the first line.',
+            'Review it read-only. If there are no problems, reply with APPROVED alone on the first line.',
           ].join('')
     }
     case 'review-stop':

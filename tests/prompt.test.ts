@@ -77,7 +77,7 @@ describe('実装＋レビュー notices', () => {
   it('give each agent its role', () => {
     expect(formatUnseen([start], 'claude')).toContain("implement the user's last request. GPT reviews")
     expect(formatUnseen([start], 'gpt')).toContain('Claude implements, you review')
-    expect(formatUnseen([diff], 'gpt')).toContain('reply with APPROVED on the first line')
+    expect(formatUnseen([diff], 'gpt')).toContain('reply with APPROVED alone on the first line')
   })
 
   it('hand the diff to the reviewer only', () => {
@@ -85,11 +85,15 @@ describe('実装＋レビュー notices', () => {
     expect(formatUnseen([diff], 'claude')).toBe('【AgentSync】\nYour git diff was sent to GPT for review.')
   })
 
-  it('recognise APPROVED on the first line only', () => {
+  it('recognise APPROVED alone at the start of a paragraph', () => {
     expect(isApproved('APPROVED')).toBe(true)
     expect(isApproved('\n**APPROVED**\nテストも通っています。')).toBe(true)
+    expect(isApproved('差分を確認します。\n\nAPPROVED\n問題ありません。')).toBe(true)
+    expect(isApproved('差分を確認します。\r\n\r\nAPPROVED\r\n確認しました')).toBe(true)
+    expect(isApproved('確認しました\r\n\r\nAPPROVED\r\n\r\n')).toBe(true)
     expect(isApproved('指摘があります。\nAPPROVED ではありません')).toBe(false)
     expect(isApproved('NOT APPROVED')).toBe(false)
+    expect(isApproved('指摘があります。\n\nAPPROVED にはできません。')).toBe(false)
   })
 })
 
