@@ -1236,16 +1236,6 @@ button {
   font: inherit;
 }
 
-.work-note {
-  align-items: flex-start;
-}
-
-.work-note-text {
-  min-width: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 .approval-title {
   margin: 0 0 6px;
   font-size: 14px;

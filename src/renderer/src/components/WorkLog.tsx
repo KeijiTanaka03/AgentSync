@@ -1,14 +1,13 @@
 import { useState } from 'react'
 import type { ApprovalDecision, ApprovalEntry, QuestionAnswers, ToolLogEntry } from '../../../shared/types'
 import { TokenUsageLine } from './TokenUsageLine'
-import { ChatIcon, CheckIcon, CrossIcon, FileIcon, FolderIcon, PencilIcon, SearchIcon, TerminalIcon } from './icons'
+import { CheckIcon, CrossIcon, FileIcon, FolderIcon, PencilIcon, SearchIcon, TerminalIcon } from './icons'
 
 function StepIcon({ kind }: { kind: ToolLogEntry['kind'] }) {
   if (kind === 'read') return <FileIcon size={13} />
   if (kind === 'search' || kind === 'web') return <SearchIcon size={13} />
   if (kind === 'list') return <FolderIcon size={13} />
   if (kind === 'edit') return <PencilIcon size={13} />
-  if (kind === 'note') return <ChatIcon size={13} />
   return <TerminalIcon size={13} />
 }
 
@@ -24,10 +23,10 @@ export function WorkLog({ tools }: { tools: ToolLogEntry[] }) {
       </summary>
       <ul>
         {tools.map((tool) => (
-          <li key={tool.id} className={`work-step work-${tool.status}${tool.kind === 'note' ? ' work-note' : ''}`}>
+          <li key={tool.id} className={`work-step work-${tool.status}`}>
             <StepIcon kind={tool.kind} />
             <div className="work-step-main">
-              {tool.kind === 'note' ? <span className="work-note-text">{tool.title}</span> : <code title={tool.title}>{tool.title}</code>}
+              <code title={tool.title}>{tool.title}</code>
               {tool.tokenUsage && <TokenUsageLine usage={tool.tokenUsage} />}
             </div>
             {tool.status === 'running' ? (

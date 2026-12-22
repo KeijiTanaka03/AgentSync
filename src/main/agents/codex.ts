@@ -447,10 +447,6 @@ export class CodexAdapter implements AgentAdapter {
       let steerQueue: Promise<unknown> = Promise.resolve()
       // Agent message items in arrival order; a turn may contain more than one.
       const items = new Map<string, string>()
-      // Codex marks what it says while working as commentary; like Codex itself, that is not the answer.
-      // It goes to the work log. Messages without a phase (older models) stay in the reply.
-      const commentary = new Set<string>()
-      const isCommentary = (item: Json) => item.type === 'agentMessage' && item.phase === 'commentary'
       const fullText = () => [...items.values()].filter((t) => t !== '').join('\n\n')
 
       const interrupt = () => {
@@ -554,7 +550,7 @@ export class CodexAdapter implements AgentAdapter {
           case 'item/agentMessage/delta': {
             const itemId = String(params.itemId)
             const delta = typeof params.delta === 'string' ? params.delta : ''
-            if (!delta || commentary.has(itemId)) return
+            if (!delta) return
             const separator = lastItemId !== null && lastItemId !== itemId && fullText() !== '' ? '\n\n' : ''
             lastItemId = itemId
             items.set(itemId, (items.get(itemId) ?? '') + delta)
@@ -566,19 +562,13 @@ export class CodexAdapter implements AgentAdapter {
             const activity = item ? itemActivity(item) : null
             if (activity) request.onActivity(activity)
             if (item?.type === 'fileChange' && typeof item.id === 'string') fileChanges.set(item.id, item)
-            if (item && isCommentary(item) && typeof item.id === 'string') commentary.add(item.id)
             if (item) report(item, false)
             return
           }
           case 'item/completed': {
             const item = params.item as Json | undefined
             if (item) report(item, true)
-            if (item && isCommentary(item) && typeof item.id === 'string') {
-              commentary.add(item.id)
-              items.delete(item.id)
-              const note = typeof item.text === 'string' ? item.text.trim() : ''
-              if (note) request.onTool({ id: item.id, kind: 'note', title: clip(note), status: 'done' })
-            } else if (item?.type === 'agentMessage' && typeof item.id === 'string' && typeof item.text === 'string') {
+            if (item?.type === 'agentMessage' && typeof item.id === 'string' && typeof item.text === 'string') {
               items.set(item.id, item.text)
             } else if (item) {
               // A search or tool call has finished; Codex thinks about the result next.

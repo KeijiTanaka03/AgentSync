@@ -48,7 +48,7 @@ export interface TokenUsage {
 /** One step an agent took while replying in a coding conversation (read a file, ran a command, …). */
 export interface ToolLogEntry {
   id: string
-  kind: 'read' | 'search' | 'list' | 'edit' | 'command' | 'web' | 'other' | 'note'
+  kind: 'read' | 'search' | 'list' | 'edit' | 'command' | 'web' | 'other'
   /** One line: a path, a command, a search pattern. A `note` is what the agent said while working, in full. */
   title: string
   status: 'running' | 'done' | 'failed'

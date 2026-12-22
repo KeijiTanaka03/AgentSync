@@ -362,7 +362,7 @@ describe('CodexAdapter', () => {
     expect(texts.join('')).toBe('一つ目\n\n二つ目')
   })
 
-  it('keeps commentary out of the answer and puts it in the work log, as Codex does', async () => {
+  it('keeps what Codex says while working in the reply', async () => {
     const { server, adapter } = setup()
     const tools: ToolLogEntry[] = []
     const { req, texts } = request({ onTool: (tool) => tools.push(tool) })
@@ -374,9 +374,9 @@ describe('CodexAdapter', () => {
     server.push('item/started', { turnId: 'turn-1', item: { type: 'agentMessage', id: 'b', text: '', phase: 'final_answer' } })
     server.push('item/agentMessage/delta', { turnId: 'turn-1', itemId: 'b', delta: '直しました。' })
     server.push('turn/completed', { turn: { id: 'turn-1', status: 'completed', error: null } })
-    await expect(result).resolves.toEqual({ text: '直しました。', status: 'done' })
-    expect(texts.join('')).toBe('直しました。')
-    expect(tools).toEqual([{ id: 'a', kind: 'note', title: 'コードを確認します。', status: 'done' }])
+    await expect(result).resolves.toEqual({ text: 'コードを確認します。\n\n直しました。', status: 'done' })
+    expect(texts.join('')).toBe('コードを確認します。\n\n直しました。')
+    expect(tools).toEqual([])
   })
 
   it('asks the user the questions Codex asks and sends the answers back', async () => {
